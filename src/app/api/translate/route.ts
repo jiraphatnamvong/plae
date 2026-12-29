@@ -9,6 +9,7 @@ import {
   type SpokenTone,
   type TranslateRequest,
 } from "@/lib/providers/types";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const MAX_TEXT_LENGTH = 3000;
 
@@ -72,6 +73,23 @@ function sanitizeErrorMessage(raw: string): string {
 }
 
 export async function POST(request: Request) {
+  const rl = checkRateLimit("translate", getClientIp(request), {
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: `Too many requests. Please wait ${rl.retryAfterSec}s and try again.`,
+        retryAfter: rl.retryAfterSec,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+      },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -160,12 +178,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (requestedProvider === "qwen") {
-    return NextResponse.json(
-      { error: "Qwen provider is not configured yet." },
-      { status: 503 },
-    );
-  }
+  const providerId: ProviderId = requestedProvider ?? "gemini";
 
   const translateReq: TranslateRequest = {
     text: trimmedText,
@@ -179,7 +192,7 @@ export async function POST(request: Request) {
     requestedStream === true ||
     (request.headers.get("accept")?.includes("application/x-ndjson") ?? false);
 
-  const provider = getTranslatorProvider();
+  const provider = getTranslatorProvider(providerId);
 
   if (shouldStream) {
     if (!provider.isConfigured()) {
@@ -300,7 +313,9 @@ export async function POST(request: Request) {
           ? "Rate limit exceeded. Please wait a moment and try again."
           : message || "Translation request failed.",
       },
-      { status: rateLimited ? 429 : 500 },
+      rateLimited
+        ? { status: 429, headers: { "Retry-After": "15" } }
+        : { status: 500 },
     );
   }
 }

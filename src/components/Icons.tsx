@@ -106,3 +106,29 @@ export function SendIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function WifiOffIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2 2 14 14" />
+      <path d="M5.75 10.75a3.25 3.25 0 0 1 4.5 0" />
+      <path d="M3.35 8.3a6.5 6.5 0 0 1 3.25-1.6" />
+      <path d="M10.9 7.15a6.5 6.5 0 0 1 1.75 1.15" />
+      <path d="M1.75 5.8a9.5 9.5 0 0 1 2.25-1.5" />
+      <path d="M7.1 3.45A9.5 9.5 0 0 1 14.25 5.8" />
+      <path d="M8 13h.01" />
+    </svg>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2.5 4.25h11" />
+      <path d="M5.75 4.25V3a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75v1.25" />
+      <path d="M12 4.25l-.55 8a1.25 1.25 0 0 1-1.25 1.15H5.8a1.25 1.25 0 0 1-1.25-1.15l-.55-8" />
+      <path d="M6.75 7v3.75" />
+      <path d="M9.25 7v3.75" />
+    </svg>
+  );
+}
