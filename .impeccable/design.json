@@ -1,0 +1,487 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T07:45:00Z",
+  "title": "Design System: Plae",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Signal Teal",
+        "canonical": "#0f766e",
+        "tonalRamp": [
+          "oklch(18% 0.045 186)",
+          "oklch(28% 0.068 186)",
+          "oklch(39% 0.088 186)",
+          "oklch(51% 0.096 186)",
+          "oklch(63% 0.095 186)",
+          "oklch(75% 0.075 186)",
+          "oklch(86% 0.048 186)",
+          "oklch(95% 0.020 186)"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Deep Signal Teal",
+        "canonical": "#0d5f59",
+        "tonalRamp": [
+          "oklch(16% 0.042 186)",
+          "oklch(25% 0.064 186)",
+          "oklch(35% 0.078 186)",
+          "oklch(44% 0.083 186)",
+          "oklch(57% 0.082 186)",
+          "oklch(70% 0.065 186)",
+          "oklch(83% 0.042 186)",
+          "oklch(94% 0.018 186)"
+        ]
+      },
+      "accent-tint": {
+        "role": "primary",
+        "displayName": "Signal Wash",
+        "canonical": "#e6f4f2",
+        "tonalRamp": [
+          "oklch(20% 0.025 186)",
+          "oklch(32% 0.032 186)",
+          "oklch(44% 0.036 186)",
+          "oklch(56% 0.036 186)",
+          "oklch(68% 0.032 186)",
+          "oklch(80% 0.026 186)",
+          "oklch(90% 0.020 186)",
+          "oklch(95% 0.018 186)"
+        ]
+      },
+      "accent-tint-border": {
+        "role": "primary",
+        "displayName": "Signal Hairline",
+        "canonical": "#99d5cf",
+        "tonalRamp": [
+          "oklch(19% 0.035 186)",
+          "oklch(31% 0.048 186)",
+          "oklch(43% 0.058 186)",
+          "oklch(55% 0.064 186)",
+          "oklch(68% 0.062 186)",
+          "oklch(79% 0.056 186)",
+          "oklch(88% 0.040 186)",
+          "oklch(95% 0.018 186)"
+        ]
+      },
+      "accent-disabled-bg": {
+        "role": "primary",
+        "displayName": "Muted Teal-Ash",
+        "canonical": "#cfd9dc",
+        "tonalRamp": [
+          "oklch(18% 0.012 208)",
+          "oklch(30% 0.014 208)",
+          "oklch(42% 0.016 208)",
+          "oklch(54% 0.016 208)",
+          "oklch(66% 0.015 208)",
+          "oklch(77% 0.014 208)",
+          "oklch(87% 0.012 208)",
+          "oklch(95% 0.008 208)"
+        ]
+      },
+      "accent-disabled-ink": {
+        "role": "primary",
+        "displayName": "Muted Teal-Slate",
+        "canonical": "#47585e",
+        "tonalRamp": [
+          "oklch(17% 0.018 212)",
+          "oklch(28% 0.022 212)",
+          "oklch(39% 0.024 212)",
+          "oklch(45% 0.024 212)",
+          "oklch(58% 0.022 212)",
+          "oklch(71% 0.018 212)",
+          "oklch(84% 0.014 212)",
+          "oklch(94% 0.008 212)"
+        ]
+      },
+      "warning": {
+        "role": "semantic",
+        "displayName": "Signal Amber",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "oklch(20% 0.060 58)",
+          "oklch(32% 0.095 58)",
+          "oklch(44% 0.130 58)",
+          "oklch(55% 0.145 58)",
+          "oklch(67% 0.140 62)",
+          "oklch(78% 0.115 68)",
+          "oklch(89% 0.068 78)",
+          "oklch(96% 0.026 88)"
+        ]
+      },
+      "warning-bg": {
+        "role": "semantic",
+        "displayName": "Amber Wash",
+        "canonical": "#fffbeb",
+        "tonalRamp": [
+          "oklch(22% 0.028 92)",
+          "oklch(34% 0.036 92)",
+          "oklch(46% 0.040 92)",
+          "oklch(58% 0.042 92)",
+          "oklch(70% 0.040 92)",
+          "oklch(82% 0.036 92)",
+          "oklch(92% 0.030 92)",
+          "oklch(98% 0.022 92)"
+        ]
+      },
+      "warning-border": {
+        "role": "semantic",
+        "displayName": "Amber Hairline",
+        "canonical": "#f3d28f",
+        "tonalRamp": [
+          "oklch(20% 0.045 80)",
+          "oklch(32% 0.068 80)",
+          "oklch(44% 0.088 80)",
+          "oklch(56% 0.100 80)",
+          "oklch(68% 0.105 80)",
+          "oklch(79% 0.098 80)",
+          "oklch(87% 0.092 80)",
+          "oklch(96% 0.032 86)"
+        ]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Signal Crimson",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "oklch(19% 0.075 27)",
+          "oklch(30% 0.120 27)",
+          "oklch(41% 0.165 27)",
+          "oklch(51% 0.190 27)",
+          "oklch(62% 0.175 27)",
+          "oklch(74% 0.125 27)",
+          "oklch(86% 0.068 27)",
+          "oklch(95% 0.022 27)"
+        ]
+      },
+      "danger-bg": {
+        "role": "semantic",
+        "displayName": "Crimson Wash",
+        "canonical": "#fef2f2",
+        "tonalRamp": [
+          "oklch(20% 0.024 22)",
+          "oklch(32% 0.030 22)",
+          "oklch(44% 0.034 22)",
+          "oklch(56% 0.034 22)",
+          "oklch(68% 0.032 22)",
+          "oklch(80% 0.028 22)",
+          "oklch(91% 0.022 22)",
+          "oklch(97% 0.014 22)"
+        ]
+      },
+      "danger-border": {
+        "role": "semantic",
+        "displayName": "Crimson Hairline",
+        "canonical": "#f5c2c2",
+        "tonalRamp": [
+          "oklch(19% 0.042 22)",
+          "oklch(31% 0.062 22)",
+          "oklch(43% 0.076 22)",
+          "oklch(55% 0.082 22)",
+          "oklch(67% 0.080 22)",
+          "oklch(78% 0.070 22)",
+          "oklch(85% 0.062 22)",
+          "oklch(95% 0.022 22)"
+        ]
+      },
+      "bg-frame": {
+        "role": "neutral",
+        "displayName": "Cool Ash Frame",
+        "canonical": "#f4f6f8",
+        "tonalRamp": [
+          "oklch(18% 0.008 248)",
+          "oklch(30% 0.010 248)",
+          "oklch(42% 0.010 248)",
+          "oklch(54% 0.010 248)",
+          "oklch(67% 0.009 248)",
+          "oklch(79% 0.008 248)",
+          "oklch(90% 0.007 248)",
+          "oklch(97% 0.004 248)"
+        ]
+      },
+      "bg-surface": {
+        "role": "neutral",
+        "displayName": "Pure Reading Plane",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(16% 0 0)",
+          "oklch(28% 0 0)",
+          "oklch(41% 0 0)",
+          "oklch(54% 0 0)",
+          "oklch(67% 0 0)",
+          "oklch(80% 0 0)",
+          "oklch(92% 0 0)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "bg-rail": {
+        "role": "neutral",
+        "displayName": "Recessed Control Rail",
+        "canonical": "#edf1f4",
+        "tonalRamp": [
+          "oklch(18% 0.010 245)",
+          "oklch(30% 0.012 245)",
+          "oklch(42% 0.012 245)",
+          "oklch(55% 0.012 245)",
+          "oklch(68% 0.011 245)",
+          "oklch(80% 0.010 245)",
+          "oklch(90% 0.009 245)",
+          "oklch(95% 0.007 245)"
+        ]
+      },
+      "ink-primary": {
+        "role": "neutral",
+        "displayName": "Carbon Ink",
+        "canonical": "#111827",
+        "tonalRamp": [
+          "oklch(16% 0.022 264)",
+          "oklch(21% 0.028 264)",
+          "oklch(34% 0.026 264)",
+          "oklch(47% 0.022 264)",
+          "oklch(60% 0.018 264)",
+          "oklch(73% 0.014 264)",
+          "oklch(86% 0.009 264)",
+          "oklch(95% 0.005 264)"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Slate Metadata",
+        "canonical": "#52606d",
+        "tonalRamp": [
+          "oklch(18% 0.018 245)",
+          "oklch(29% 0.022 245)",
+          "oklch(40% 0.024 245)",
+          "oklch(48% 0.024 245)",
+          "oklch(60% 0.020 245)",
+          "oklch(73% 0.016 245)",
+          "oklch(85% 0.010 245)",
+          "oklch(95% 0.005 245)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Steel",
+        "canonical": "#5c6b7a",
+        "tonalRamp": [
+          "oklch(18% 0.018 248)",
+          "oklch(30% 0.022 248)",
+          "oklch(42% 0.025 248)",
+          "oklch(52% 0.026 248)",
+          "oklch(63% 0.022 248)",
+          "oklch(75% 0.016 248)",
+          "oklch(86% 0.010 248)",
+          "oklch(95% 0.005 248)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Structural Hairline",
+        "canonical": "#d7dfe6",
+        "tonalRamp": [
+          "oklch(18% 0.012 246)",
+          "oklch(30% 0.014 246)",
+          "oklch(43% 0.015 246)",
+          "oklch(56% 0.015 246)",
+          "oklch(68% 0.014 246)",
+          "oklch(80% 0.013 246)",
+          "oklch(90% 0.012 246)",
+          "oklch(96% 0.006 246)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "prose": {
+        "displayName": "Translation Prose",
+        "purpose": "Primary bilingual source textarea and streamed target translation text with generous 1.78 leading for Thai diacritics."
+      },
+      "title": {
+        "displayName": "Wordmark",
+        "purpose": "Top console bar Plae brand mark paired on baseline with regular 14px Thai แปล."
+      },
+      "body": {
+        "displayName": "Body UI",
+        "purpose": "Footer primary and secondary action buttons, target guidance placeholder copy, and inline error alerts."
+      },
+      "label": {
+        "displayName": "Control & Metadata",
+        "purpose": "Segmented register options, rail toggles, ghost actions, phrasing notes, and History list rows."
+      },
+      "track-header": {
+        "displayName": "Track Header",
+        "purpose": "Uppercase tracked labels for THAI, ENGLISH, and HISTORY pane headers."
+      },
+      "micro": {
+        "displayName": "Micro-Badge & Status",
+        "purpose": "Line-form state labels, Thai register sub-labels, Auto badges, sample prompts, and relative timestamps."
+      },
+      "mono": {
+        "displayName": "Telemetry & Code",
+        "purpose": "Tabular-numeral character counters, latency metrics, provider/model identifiers, keyboard shortcut keycaps, and env var snippets."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "state-transition",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Color, border, and opacity transitions on buttons, toggles, and hover-revealed row actions."
+      },
+      {
+        "name": "stream-dash",
+        "value": "0.7s linear infinite",
+        "purpose": "Continuous horizontal dash march on target header border and inline Streaming line indicator while tokens arrive."
+      },
+      {
+        "name": "skeleton-shimmer",
+        "value": "1.8s ease-in-out infinite",
+        "purpose": "Horizontal shimmer across loading bars before the first streamed token or phrasing note arrives."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none",
+        "purpose": "Disables dash march, stream cursor pulse, and shimmer under prefers-reduced-motion: reduce, falling back to static rules and solid rail bars."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "shell-max",
+        "value": "1360px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary footer Translate action in Signal Teal with solid disabled contrast tokens.",
+      "html": "<div class=\"ds-btn-row\"><button type=\"button\" class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 8h11\"/><path d=\"M9.5 4 13.5 8l-4 4\"/></svg><span>Translate</span></button><button type=\"button\" class=\"ds-btn-primary\" disabled><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 8h11\"/><path d=\"M9.5 4 13.5 8l-4 4\"/></svg><span>Translate</span></button></div>",
+      "css": ".ds-btn-row { display: inline-flex; gap: 8px; align-items: center; } .ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: 0; border-radius: 4px; background: var(--accent, #0f766e); color: #ffffff; font-family: var(--font-sans, Anuphan, system-ui, sans-serif); font-size: 14px; font-weight: 500; line-height: 1.25; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover:not(:disabled) { background: var(--accent-hover, #0d5f59); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; } .ds-btn-primary:disabled { background: var(--accent-disabled-bg, #cfd9dc); color: var(--accent-disabled-ink, #47585e); cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Stop Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Flat hairline-bordered Stop control shown beside Translate while streaming.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"3.5\" width=\"9\" height=\"9\" rx=\"1.5\"/></svg><span>Stop</span></button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--hairline, #d7dfe6); border-radius: 4px; background: var(--bg-surface, #ffffff); color: var(--ink-primary, #111827); font-family: var(--font-sans, Anuphan, system-ui, sans-serif); font-size: 14px; font-weight: 500; line-height: 1.25; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { background: var(--bg-frame, #f4f6f8); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; }"
+    },
+    {
+      "name": "Register Segmented Switch",
+      "kind": "nav",
+      "refersTo": "segmented-track",
+      "description": "Primary Written / Spoken bilingual register toggle on the top console bar.",
+      "html": "<div role=\"group\" aria-label=\"Register mode\" class=\"ds-seg-track\"><button type=\"button\" aria-pressed=\"true\" class=\"ds-seg-btn ds-seg-btn-active\"><span>Written</span><span lang=\"th\" class=\"ds-seg-sub\">ภาษาเขียน</span></button><button type=\"button\" aria-pressed=\"false\" class=\"ds-seg-btn\"><span>Spoken</span><span lang=\"th\" class=\"ds-seg-sub\">ภาษาพูด</span></button></div>",
+      "css": ".ds-seg-track { display: inline-flex; align-items: center; padding: 2px; border: 1px solid var(--hairline, #d7dfe6); border-radius: 4px; background: var(--bg-surface, #ffffff); font-family: var(--font-sans, Anuphan, system-ui, sans-serif); } .ds-seg-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 0; border-radius: 3px; background: transparent; color: var(--ink-secondary, #52606d); font-size: 12px; font-weight: 500; line-height: 1.33; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-seg-btn:hover { background: var(--bg-frame, #f4f6f8); color: var(--ink-primary, #111827); } .ds-seg-btn:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; } .ds-seg-sub { font-size: 11px; font-weight: 400; color: var(--ink-muted, #5c6b7a); } .ds-seg-btn-active, .ds-seg-btn-active:hover { background: var(--accent, #0f766e); color: #ffffff; } .ds-seg-btn-active .ds-seg-sub { color: rgba(255, 255, 255, 0.95); }"
+    },
+    {
+      "name": "Top Rail Toggles",
+      "kind": "nav",
+      "refersTo": "rail-toggle",
+      "description": "Full-height 0px-radius Compare and History rail buttons bounded by 1px vertical hairlines.",
+      "html": "<div class=\"ds-rail-group\"><button type=\"button\" aria-pressed=\"false\" class=\"ds-rail-btn\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"2\" y=\"2.5\" width=\"12\" height=\"11\" rx=\"1.5\"/><path d=\"M8 2.5v11\"/></svg><span>Compare</span></button><button type=\"button\" aria-pressed=\"true\" class=\"ds-rail-btn ds-rail-btn-active\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"5.5\"/><path d=\"M8 5v3.25L10.25 9.5\"/></svg><span>History</span><span class=\"ds-rail-count\">4</span></button></div>",
+      "css": ".ds-rail-group { display: inline-flex; align-items: stretch; background: var(--bg-rail, #edf1f4); border-left: 1px solid var(--hairline, #d7dfe6); border-bottom: 1px solid var(--hairline, #d7dfe6); font-family: var(--font-sans, Anuphan, system-ui, sans-serif); } .ds-rail-btn { display: inline-flex; align-items: center; gap: 6px; height: 48px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; color: var(--ink-secondary, #52606d); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-rail-btn + .ds-rail-btn { border-left: 1px solid var(--hairline, #d7dfe6); } .ds-rail-btn:hover { background: var(--bg-frame, #f4f6f8); color: var(--ink-primary, #111827); } .ds-rail-btn:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: -2px; } .ds-rail-btn-active, .ds-rail-btn-active:hover { background: var(--accent-tint, #e6f4f2); color: var(--accent, #0f766e); } .ds-rail-count { padding: 2px 4px; border-radius: 3px; background: var(--bg-surface, #ffffff); color: inherit; font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Spine Swap Button",
+      "kind": "button",
+      "refersTo": "button-swap",
+      "description": "28x28px shadow-free language swap control centered on the center vertical hairline.",
+      "html": "<button type=\"button\" aria-label=\"Swap languages\" class=\"ds-btn-swap\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 5.25h11\"/><path d=\"M10.75 2.5 13.5 5.25l-2.75 2.75\"/><path d=\"M13.5 10.75h-11\"/><path d=\"M5.25 8 2.5 10.75l2.75 2.75\"/></svg></button>",
+      "css": ".ds-btn-swap { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--hairline, #d7dfe6); border-radius: 4px; background: var(--bg-surface, #ffffff); color: var(--ink-secondary, #52606d); cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-swap:hover { border-color: var(--accent-tint-border, #99d5cf); background: var(--accent-tint, #e6f4f2); color: var(--accent, #0f766e); } .ds-btn-swap:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; }"
+    },
+    {
+      "name": "Bilingual Source Track",
+      "kind": "input",
+      "refersTo": "textarea-source",
+      "description": "Hairline-framed source track with Auto badge, 17px/1.78 Anuphan textarea, and focus-within teal header rule.",
+      "html": "<div class=\"ds-source-pane\"><div class=\"ds-source-head\"><div class=\"ds-source-meta\"><span class=\"ds-track-label\">Thai</span><span class=\"ds-auto-badge\">Auto</span></div><button type=\"button\" class=\"ds-ghost-btn\">Clear</button></div><textarea lang=\"th\" rows=\"3\" class=\"ds-source-input\" placeholder=\"Type or paste Thai text…\">เรียนคุณสมศักดิ์ ขอนำส่งรายงานความคืบหน้าโครงการประจำเดือนครับ</textarea><div class=\"ds-source-foot\"><span class=\"ds-mono-stat\">62 / 3,000</span><span class=\"ds-kbd-hint\"><kbd class=\"ds-kbd\">Ctrl</kbd>+<kbd class=\"ds-kbd\">Enter</kbd> to translate</span></div></div>",
+      "css": ".ds-source-pane { display: flex; flex-direction: column; width: 100%; max-width: 460px; border: 1px solid var(--hairline, #d7dfe6); background: var(--bg-surface, #ffffff); font-family: var(--font-sans, Anuphan, system-ui, sans-serif); } .ds-source-head { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 20px; border-bottom: 1px solid var(--hairline, #d7dfe6); transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-source-pane:focus-within .ds-source-head { border-bottom-color: var(--accent, #0f766e); } .ds-source-meta { display: inline-flex; align-items: center; gap: 8px; } .ds-track-label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-primary, #111827); } .ds-auto-badge { padding: 2px 6px; border: 1px solid var(--accent-tint-border, #99d5cf); border-radius: 3px; background: var(--accent-tint, #e6f4f2); color: var(--accent, #0f766e); font-size: 11px; line-height: 1; } .ds-ghost-btn { padding: 4px 8px; border: 0; border-radius: 3px; background: transparent; color: var(--ink-secondary, #52606d); font-size: 12px; font-weight: 500; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-ghost-btn:hover { background: var(--bg-frame, #f4f6f8); color: var(--ink-primary, #111827); } .ds-source-input { width: 100%; padding: 16px 20px; border: 0; background: transparent; color: var(--ink-primary, #111827); font-family: inherit; font-size: 17px; line-height: 1.78; resize: none; caret-color: var(--accent, #0f766e); } .ds-source-input:focus { outline: none; } .ds-source-input::placeholder { color: var(--ink-muted, #5c6b7a); } .ds-source-foot { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 20px; border-top: 1px solid var(--hairline, #d7dfe6); font-size: 12px; color: var(--ink-secondary, #52606d); } .ds-mono-stat { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-variant-numeric: tabular-nums; } .ds-kbd-hint { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted, #5c6b7a); } .ds-kbd { padding: 2px 4px; border: 1px solid var(--hairline, #d7dfe6); border-radius: 3px; background: var(--bg-frame, #f4f6f8); color: var(--ink-secondary, #52606d); font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); font-size: 11px; line-height: 1; }"
+    },
+    {
+      "name": "Line-Form Status Indicators",
+      "kind": "custom",
+      "refersTo": "badge-auto",
+      "description": "Signature hairline state grammar replacing spinner dots and status pills across Idle, Streaming, Translated, Stopped, and Error.",
+      "html": "<div class=\"ds-status-list\"><span class=\"ds-status ds-status-idle\"><span class=\"ds-line ds-line-idle\" aria-hidden=\"true\"></span>Ready</span><span class=\"ds-status ds-status-live\"><span class=\"ds-line ds-line-stream\" aria-hidden=\"true\"></span>Streaming</span><span class=\"ds-status ds-status-live\"><span class=\"ds-line ds-line-done\" aria-hidden=\"true\"></span>Translated</span><span class=\"ds-status ds-status-muted\"><span class=\"ds-line ds-line-stopped\" aria-hidden=\"true\"></span>Stopped</span><span class=\"ds-status ds-status-error\"><span class=\"ds-line ds-line-error\" aria-hidden=\"true\"></span>Error</span></div>",
+      "css": "@keyframes ds-stream-dash { from { background-position: 0 0; } to { background-position: 16px 0; } } .ds-status-list { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-family: var(--font-sans, Anuphan, system-ui, sans-serif); } .ds-status { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1; white-space: nowrap; } .ds-status-idle { color: var(--ink-muted, #5c6b7a); } .ds-status-live { color: var(--accent, #0f766e); } .ds-status-muted { color: var(--ink-secondary, #52606d); } .ds-status-error { color: var(--danger, #b91c1c); } .ds-line { display: inline-block; } .ds-line-idle { width: 16px; height: 1px; background: rgba(92, 107, 122, 0.6); } .ds-line-stream { width: 20px; height: 2px; background-image: repeating-linear-gradient(90deg, var(--accent, #0f766e) 0, var(--accent, #0f766e) 4px, transparent 4px, transparent 8px); background-size: 16px 2px; animation: ds-stream-dash 0.7s linear infinite; } .ds-line-done { width: 20px; height: 2px; background: var(--accent, #0f766e); } .ds-line-stopped { width: 20px; border-top: 1px dashed var(--ink-muted, #5c6b7a); } .ds-line-error { width: 20px; height: 2px; background: var(--danger, #b91c1c); } @media (prefers-reduced-motion: reduce) { .ds-line-stream { animation: none; background-position: 0 0; } }"
+    },
+    {
+      "name": "Inline Status Banners",
+      "kind": "card",
+      "refersTo": "banner-warning",
+      "description": "Full-bleed 0px-radius amber rate-limit bar and 4px-radius crimson inline translation alert.",
+      "html": "<div class=\"ds-banner-stack\"><div role=\"status\" class=\"ds-banner-warn\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.15 2.55 1.9 11.75A1 1 0 0 0 2.76 13.25h10.48a1 1 0 0 0 .86-1.5L8.85 2.55a1 1 0 0 0-1.7 0Z\"/><path d=\"M8 6.25v3\"/><path d=\"M8 11.25h.01\"/></svg><span>Rate limit reached — try again in 12s.</span></div><div role=\"alert\" class=\"ds-alert-err\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7.15 2.55 1.9 11.75A1 1 0 0 0 2.76 13.25h10.48a1 1 0 0 0 .86-1.5L8.85 2.55a1 1 0 0 0-1.7 0Z\"/><path d=\"M8 6.25v3\"/><path d=\"M8 11.25h.01\"/></svg><span>Could not reach /api/translate. Check your connection and try again.</span></div></div>",
+      "css": ".ds-banner-stack { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 480px; font-family: var(--font-sans, Anuphan, system-ui, sans-serif); } .ds-banner-warn { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--warning-border, #f3d28f); border-bottom: 1px solid var(--warning-border, #f3d28f); background: var(--warning-bg, #fffbeb); color: var(--warning, #b45309); font-size: 12px; font-variant-numeric: tabular-nums; } .ds-alert-err { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border: 1px solid var(--danger-border, #f5c2c2); border-radius: 4px; background: var(--danger-bg, #fef2f2); color: var(--danger, #b91c1c); font-size: 14px; line-height: 1.5; }"
+    },
+    {
+      "name": "Phrasing Note & Alternative Card",
+      "kind": "card",
+      "refersTo": "note-alt-card",
+      "description": "On-demand phrasing note item docked inside the target drawer with one-click Apply alternative.",
+      "html": "<div class=\"ds-note-drawer\"><p class=\"ds-note-phrase\">review the final report</p><p class=\"ds-note-body\">Replaces literal Thai passive construction with natural active framing.</p><div class=\"ds-note-alt\"><span class=\"ds-note-alt-text\"><span class=\"ds-note-alt-tag\">Alt:</span>The committee will review the final report before extending the deadline.</span><button type=\"button\" class=\"ds-note-apply\">Apply</button></div></div>",
+      "css": ".ds-note-drawer { max-width: 460px; padding: 12px 20px; border-top: 1px solid var(--hairline, #d7dfe6); background: rgba(244, 246, 248, 0.6); font-family: var(--font-sans, Anuphan, system-ui, sans-serif); } .ds-note-phrase { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-primary, #111827); } .ds-note-body { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-secondary, #52606d); } .ds-note-alt { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--hairline, #d7dfe6); border-radius: 3px; background: var(--bg-surface, #ffffff); } .ds-note-alt-text { font-size: 12px; color: var(--ink-primary, #111827); } .ds-note-alt-tag { margin-right: 6px; font-size: 11px; color: var(--ink-muted, #5c6b7a); } .ds-note-apply { flex-shrink: 0; padding: 2px 8px; border: 1px solid var(--hairline, #d7dfe6); border-radius: 3px; background: var(--bg-frame, #f4f6f8); color: var(--ink-secondary, #52606d); font-size: 11px; font-weight: 500; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms; } .ds-note-apply:hover { border-color: var(--accent-tint-border, #99d5cf); background: var(--accent-tint, #e6f4f2); color: var(--accent, #0f766e); } .ds-note-apply:focus-visible { outline: 2px solid var(--accent, #0f766e); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Bilingual Spotting Console",
+    "overview": "Plae is a daylight matte, keyboard-first translation instrument built for rapid, frequent Thai ↔ English work between coding, writing, and conversation. Rather than floating shadowed cards inside a generic utility page, the entire application sits inside one hairline-ruled architectural frame where Written versus Spoken register controls, dual-track bilingual text, and live streaming telemetry share a single structural grid. Every visual decision favors immediate legibility across Thai diacritics and Latin prose, fast scanning of state, and zero decorative chrome.\n\nDepth comes strictly from tonal surface stepping and crisp 1px hairlines—never drop shadows, gradients, or rounded pills. Color is rationed like an instrument panel: cool ash and recessed rail tones carry the chrome, pure white carries the reading tracks, carbon ink anchors the text, and one deep signal teal marks active register selection, primary execution, focus, and live stream motion. Secondary capabilities—phrasing notes, browser history, and Gemini-versus-Qwen side-by-side comparison—dock seamlessly along the same hairlines only when requested.",
+    "keyCharacteristics": [
+      "Daylight matte cool-ash frame (#f4f6f8) stepping cleanly into a recessed control rail (#edf1f4) and a pure white reading plane (#ffffff).",
+      "Single-spine 1px hairline armature (#d7dfe6) with zero drop shadows anywhere on the surface.",
+      "One committed Signal Teal (#0f766e) for active register, primary action, keyboard focus, text caret, and live streaming state.",
+      "Unified Thai + Latin typography (Anuphan) at a generous 17px / 1.78 reading measure, paired with tabular JetBrains Mono strictly for numeric counters, shortcuts, and provider telemetry.",
+      "Line-form state indicators (solid, animated dashed, muted, and crimson rules) that communicate idle, streaming, completed, stale, stopped, and error states without badges or spinners."
+    ],
+    "rules": [
+      {
+        "name": "The Single Signal Rule",
+        "body": "Signal Teal (#0f766e) is reserved exclusively for active control state, primary execution, focus, and live stream telemetry. Never introduce a secondary brand accent; Amber (#b45309) and Crimson (#b91c1c) appear only for real runtime warnings, rate limits, errors, and destructive hover confirmation.",
+        "section": "colors"
+      },
+      {
+        "name": "The Solid Disabled Rule",
+        "body": "Primary actions communicate disabled state through dedicated solid tokens (#cfd9dc fill with #47585e ink) rather than opacity fading, preventing washed-out contrast against the recessed rail.",
+        "section": "colors"
+      },
+      {
+        "name": "The Bilingual Leading Rule",
+        "body": "Translation source and target prose must hold at least 17px size and 1.78 line-height with explicit lang=\"th\" or lang=\"en\" attributes on the reading surface so Thai tone marks never clip or crowd adjacent lines.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Quarantine Rule",
+        "body": "JetBrains Mono is restricted to numbers, keycaps, model/provider identifiers, and code snippets—always paired with tabular-nums on dynamic counters and latency readouts. Never set Thai text or conversational copy in monospace.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Shadow Plane Rule",
+        "body": "Never apply drop shadows to panes, drawers, control groups, or floating buttons. Establish separation through 1px #d7dfe6 hairlines and tonal shifts between #f4f6f8, #edf1f4, and #ffffff.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the entire translator workspace anchored inside one hairline-ruled daylight matte shell (#f4f6f8 / #edf1f4 / #ffffff) with 0px structural corners and 3px–4px instrument controls.",
+      "Do preserve 17px / 1.78 Anuphan on source and target text tracks with explicit lang=\"th\" / lang=\"en\" attributes for clean Thai diacritic rendering.",
+      "Do communicate streaming, completion, cancellation, staleness, and error state through the line-form indicator and header rule grammar, respecting prefers-reduced-motion.",
+      "Do reveal Spoken tone, polite endings, phrasing notes, History, and Compare tracks inline along existing hairlines without opening modal overlays.",
+      "Do use JetBrains Mono with tabular-nums for character counters, latency metrics, keycaps, and model telemetry."
+    ],
+    "donts": [
+      "Don't add box-shadow elevation, decorative gradients, glassmorphism, or pill-shaped (9999px) controls to panes, buttons, or badges.",
+      "Don't introduce secondary brand accents or use Signal Teal (#0f766e) decoratively on passive chrome; reserve Amber (#b45309) and Crimson (#b91c1c) strictly for warnings, rate limits, errors, and destructive hover states.",
+      "Don't dim disabled primary buttons with opacity—use the dedicated #cfd9dc / #47585e disabled tokens to keep contrast crisp.",
+      "Don't replace inline status banners, the docked History rail, or the phrasing-notes drawer with popups, toasts, or modal dialogs that interrupt pasting and copying.",
+      "Don't set Thai prose in monospace or crowd bilingual text below 1.75 line-height."
+    ]
+  }
+}

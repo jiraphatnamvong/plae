@@ -13,3 +13,8 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
+
+# impeccable transient artifacts
+.impeccable/review/
+.impeccable/decision-payload.json
+.impeccable/surface-brief-body.md

@@ -121,11 +121,11 @@ export function HistoryRail({
                   onClick={() => onSelect(entry)}
                   className="min-w-0 flex-1 px-4 py-3 text-left focus-visible:outline-offset-[-2px]"
                 >
-                  <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="truncate text-[var(--ink-secondary)]">
                       {formatDirectionTag(entry)}
                     </span>
-                    <span className="shrink-0 text-[var(--ink-muted)]">
+                    <span className="shrink-0 tabular-nums text-[var(--ink-muted)]">
                       {formatRelativeTime(entry.createdAt, now)}
                     </span>
                   </div>

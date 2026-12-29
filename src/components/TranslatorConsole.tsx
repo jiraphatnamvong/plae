@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type KeyboardEvent,
 } from "react";
 import { detectDirection } from "@/lib/detect-language";
 import {
@@ -24,6 +23,8 @@ import type {
 } from "@/lib/providers/types";
 import { HistoryRail } from "@/components/HistoryRail";
 import {
+  PhrasingNotesBarControl,
+  PhrasingNotesDrawer,
   PhrasingNotesShelf,
   type PhrasingNote,
 } from "@/components/PhrasingNotesShelf";
@@ -423,8 +424,6 @@ export function TranslatorConsole() {
   const [text, setText] = useState("");
   const [direction, setDirection] = useState<Direction>("th-to-en");
   const [autoDetect, setAutoDetect] = useState(true);
-  const [detectedDirection, setDetectedDirection] =
-    useState<Direction | null>(null);
   const [mode, setMode] = useState<RegisterMode>("written");
   const [spokenTone, setSpokenTone] = useState<SpokenTone>("polite");
   const [politeEnding, setPoliteEnding] = useState<PoliteEnding>("neutral");
@@ -467,6 +466,10 @@ export function TranslatorConsole() {
   const copyTimerRef = useRef<number | null>(null);
   const qwenCopyTimerRef = useRef<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const translateActionRef = useRef<{
+    disabled: boolean;
+    run: () => void;
+  }>({ disabled: true, run: () => undefined });
 
   useEffect(() => {
     setHistory(loadHistory());
@@ -476,6 +479,20 @@ export function TranslatorConsole() {
     const handleOffline = () => setIsOffline(true);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key === "Enter" &&
+        !event.isComposing &&
+        !event.repeat &&
+        !translateActionRef.current.disabled
+      ) {
+        event.preventDefault();
+        translateActionRef.current.run();
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKeyDown);
 
     const controller = new AbortController();
     fetch("/api/providers", { signal: controller.signal })
@@ -510,6 +527,7 @@ export function TranslatorConsole() {
       controller.abort();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("keydown", handleGlobalKeyDown);
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
       qwenAbortRef.current?.abort();
@@ -640,7 +658,6 @@ export function TranslatorConsole() {
     let nextDirection = direction;
     if (autoDetect) {
       const detection = detectDirection(nextText);
-      setDetectedDirection(detection.direction);
       if (detection.direction) {
         nextDirection = detection.direction;
         setDirection(detection.direction);
@@ -675,7 +692,6 @@ export function TranslatorConsole() {
 
     setText(sample.text);
     setAutoDetect(true);
-    setDetectedDirection(detection.direction);
     setDirection(nextDirection);
     setError(null);
     setQwenError(null);
@@ -788,7 +804,6 @@ export function TranslatorConsole() {
     abortQwenStream();
     setAutoDetect(true);
     const detection = detectDirection(text);
-    setDetectedDirection(detection.direction);
     const nextDirection = detection.direction ?? direction;
     if (detection.direction) {
       setDirection(detection.direction);
@@ -838,7 +853,6 @@ export function TranslatorConsole() {
     setError(null);
     setMeta(null);
     setLatencyMs(null);
-    setDetectedDirection(null);
     setAutoDetect(true);
     lastRunRef.current = null;
     setStatus("idle");
@@ -887,7 +901,6 @@ export function TranslatorConsole() {
     setSpokenTone(restoredTone);
     setPoliteEnding(restoredEnding);
     setAutoDetect(false);
-    setDetectedDirection(null);
     setOutput(entry.translation);
     setMeta({ provider: entry.provider, model: entry.model });
     setLatencyMs(null);
@@ -1079,17 +1092,6 @@ export function TranslatorConsole() {
     }
   }
 
-  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      event.key === "Enter" &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      void handleTranslate();
-    }
-  }
-
   async function handleTranslate() {
     const trimmed = text.trim();
     if (!trimmed || isOffline || retryAfterSec > 0) {
@@ -1263,12 +1265,19 @@ export function TranslatorConsole() {
     !text.trim() || isAnyStreaming || isOffline || retryAfterSec > 0;
   const notesDisabled = isOffline || retryAfterSec > 0;
 
+  useEffect(() => {
+    translateActionRef.current = {
+      disabled: translateDisabled,
+      run: () => void handleTranslate(),
+    };
+  });
+
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--bg-frame)]">
       <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col border-[var(--hairline)] bg-[var(--bg-surface)] lg:border-x">
         {/* Top console bar */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] bg-[var(--bg-rail)] px-4 py-2.5 lg:px-6">
-          <h1 className="flex shrink-0 items-baseline gap-2 text-base font-semibold tracking-tight text-[var(--ink-primary)]">
+        <header className="flex flex-wrap items-center gap-y-2 border-b border-[var(--hairline)] bg-[var(--bg-rail)] px-4 py-2 sm:gap-y-0 lg:min-h-12 lg:flex-nowrap lg:py-0 lg:pl-6 lg:pr-0">
+          <h1 className="order-1 flex shrink-0 items-baseline gap-2 text-base font-semibold tracking-tight text-[var(--ink-primary)]">
             <span>Plae</span>
             <span
               lang="th"
@@ -1278,11 +1287,16 @@ export function TranslatorConsole() {
             </span>
           </h1>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            className="mx-3 hidden h-5 w-px shrink-0 bg-[var(--hairline)] sm:order-2 sm:block lg:h-12"
+            aria-hidden="true"
+          />
+
+          <div className="order-3 flex w-full flex-wrap items-center gap-2 border-t border-[var(--hairline)] pt-2 sm:order-2 sm:min-w-0 sm:flex-1 sm:gap-2.5 sm:border-t-0 sm:pt-0 sm:pr-3">
             <div
               role="group"
               aria-label="Register mode"
-              className="inline-flex items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
+              className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
             >
               <button
                 type="button"
@@ -1297,9 +1311,9 @@ export function TranslatorConsole() {
                 <span>Written</span>
                 <span
                   lang="th"
-                  className={`hidden text-[11px] font-normal sm:inline ${
+                  className={`text-[11px] font-normal ${
                     mode === "written"
-                      ? "text-white/85"
+                      ? "text-white/95"
                       : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -1319,9 +1333,9 @@ export function TranslatorConsole() {
                 <span>Spoken</span>
                 <span
                   lang="th"
-                  className={`hidden text-[11px] font-normal sm:inline ${
+                  className={`text-[11px] font-normal ${
                     mode === "spoken"
-                      ? "text-white/85"
+                      ? "text-white/95"
                       : "text-[var(--ink-muted)]"
                   }`}
                 >
@@ -1339,7 +1353,7 @@ export function TranslatorConsole() {
                 <div
                   role="group"
                   aria-label="Spoken tone"
-                  className="inline-flex items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
+                  className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
                 >
                   {(
                     [
@@ -1374,7 +1388,7 @@ export function TranslatorConsole() {
                 <div
                   role="group"
                   aria-label="Polite ending"
-                  className="inline-flex items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
+                  className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
                 >
                   <button
                     type="button"
@@ -1419,15 +1433,15 @@ export function TranslatorConsole() {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="order-2 ml-auto flex shrink-0 items-stretch border-l border-[var(--hairline)] sm:order-3 lg:self-stretch">
             <button
               type="button"
               aria-pressed={compareMode}
               onClick={handleToggleCompare}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-offset-[-2px] lg:h-12 lg:px-3.5 lg:py-0 ${
                 compareMode
-                  ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
-                  : "border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                  ? "bg-[var(--accent-tint)] text-[var(--accent)]"
+                  : "bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
               }`}
             >
               <ColumnsIcon className="h-3.5 w-3.5" />
@@ -1437,10 +1451,10 @@ export function TranslatorConsole() {
               type="button"
               aria-pressed={historyOpen}
               onClick={() => setHistoryOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap border-l border-r border-[var(--hairline)] px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-offset-[-2px] lg:h-12 lg:border-r-0 lg:px-3.5 lg:py-0 ${
                 historyOpen
-                  ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
-                  : "border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                  ? "bg-[var(--accent-tint)] text-[var(--accent)]"
+                  : "bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
               }`}
             >
               <ClockIcon className="h-3.5 w-3.5" />
@@ -1450,7 +1464,7 @@ export function TranslatorConsole() {
                   className={`rounded-[3px] px-1 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
                     historyOpen
                       ? "bg-[var(--bg-surface)] text-[var(--accent)]"
-                      : "bg-[var(--bg-rail)] text-[var(--ink-secondary)]"
+                      : "bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
                   }`}
                 >
                   {history.length}
@@ -1494,15 +1508,15 @@ export function TranslatorConsole() {
             {/* Source pane */}
             <section
               aria-label="Source text pane"
-              className="group flex min-w-0 flex-col border-b border-[var(--hairline)] bg-[var(--bg-surface)] lg:border-r lg:border-b-0"
+              className="group relative flex min-w-0 flex-col border-b border-[var(--hairline)] bg-[var(--bg-surface)] lg:border-r lg:border-b-0"
             >
-              <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg-surface)] px-4 transition-colors group-focus-within:border-b-[var(--accent)] lg:px-5">
+              <div className="relative flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg-surface)] px-4 transition-colors group-focus-within:border-b-[var(--accent)] lg:pl-5 lg:pr-7">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-primary)]">
                     {sourceLangLabel}
                   </span>
-                  {autoDetect && detectedDirection !== null && (
-                    <span className="rounded-[3px] border border-[var(--accent-tint-border)] bg-[var(--accent-tint)] px-1.5 py-0.5 font-mono text-[11px] leading-none text-[var(--accent)]">
+                  {autoDetect && (
+                    <span className="rounded-[3px] border border-[var(--accent-tint-border)] bg-[var(--accent-tint)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--accent)]">
                       Auto
                     </span>
                   )}
@@ -1511,7 +1525,7 @@ export function TranslatorConsole() {
                       type="button"
                       onClick={handleEnableAutoDetect}
                       title="Re-enable automatic language detection"
-                      className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-rail)] px-1.5 py-0.5 font-mono text-[11px] leading-none text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                      className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-rail)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
                     >
                       Auto off
                     </button>
@@ -1534,10 +1548,10 @@ export function TranslatorConsole() {
                     aria-label="Swap languages"
                     title="Swap languages"
                     onClick={handleSwap}
-                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-[var(--hairline)] px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                    className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] lg:absolute lg:top-1/2 lg:right-0 lg:z-10 lg:w-7 lg:translate-x-1/2 lg:-translate-y-1/2 lg:justify-center lg:rounded-[4px] lg:px-0"
                   >
                     <SwapIcon className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Swap</span>
+                    <span className="hidden sm:inline lg:hidden">Swap</span>
                   </button>
                 </div>
               </div>
@@ -1551,7 +1565,6 @@ export function TranslatorConsole() {
                 spellCheck={false}
                 value={text}
                 onChange={handleTextChange}
-                onKeyDown={handleTextareaKeyDown}
                 placeholder={
                   direction === "th-to-en"
                     ? "Type or paste Thai text…"
@@ -1561,8 +1574,8 @@ export function TranslatorConsole() {
               />
 
               {text.trim() === "" && (
-                <div className="flex flex-wrap items-center gap-2 px-4 pb-3 lg:px-5">
-                  <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 lg:px-5">
+                  <span className="text-[11px] text-[var(--ink-muted)]">
                     Try:
                   </span>
                   {SAMPLE_PROMPTS.map((sample) => (
@@ -1570,7 +1583,7 @@ export function TranslatorConsole() {
                       key={sample.id}
                       type="button"
                       onClick={() => handleSampleSelect(sample)}
-                      className="rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-2.5 py-1 text-xs text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)]"
+                      className="border-b border-[var(--hairline)] pb-0.5 text-xs text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                     >
                       {sample.label}
                     </button>
@@ -1578,25 +1591,25 @@ export function TranslatorConsole() {
                 </div>
               )}
 
-              <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] px-4 font-mono text-xs tabular-nums text-[var(--ink-secondary)] lg:px-5">
+              <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] px-4 text-xs text-[var(--ink-secondary)] lg:px-5">
                 <span
-                  className={
+                  className={`font-mono tabular-nums ${
                     isNearLimit
                       ? "rounded-[3px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-1.5 py-0.5 text-[var(--warning)]"
-                      : undefined
-                  }
+                      : ""
+                  }`}
                 >
                   {text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
                 </span>
-                <span className="text-[var(--ink-muted)]">
-                  <kbd className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+                <span className="hidden items-center gap-1 text-[var(--ink-muted)] sm:inline-flex">
+                  <kbd className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] leading-none text-[var(--ink-secondary)]">
                     Ctrl
                   </kbd>
-                  +
-                  <kbd className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+                  <span aria-hidden="true">+</span>
+                  <kbd className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] leading-none text-[var(--ink-secondary)]">
                     Enter
-                  </kbd>{" "}
-                  to translate
+                  </kbd>
+                  <span>to translate</span>
                 </span>
               </div>
             </section>
@@ -1606,7 +1619,7 @@ export function TranslatorConsole() {
               aria-label="Translation output pane"
               className="flex min-w-0 flex-col bg-[var(--bg-surface)]"
             >
-              <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] px-4 lg:px-5">
+              <div className="relative flex h-11 shrink-0 items-center justify-between gap-2 px-4 lg:pl-7 lg:pr-5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-primary)]">
                     {targetLangLabel}
@@ -1616,7 +1629,7 @@ export function TranslatorConsole() {
                     aria-hidden="true"
                   />
                   {compareMode ? (
-                    <span className="font-mono text-[11px] leading-none text-[var(--ink-secondary)]">
+                    <span className="text-[11px] leading-none text-[var(--ink-secondary)]">
                       Gemini vs Qwen
                     </span>
                   ) : (
@@ -1632,13 +1645,15 @@ export function TranslatorConsole() {
                     onClick={() => void handleCopyPrimary()}
                   />
                 )}
+
+                <HeaderHairline status={compareMode ? "idle" : status} />
               </div>
 
               {compareMode ? (
                 <div className="flex flex-1 flex-col divide-y divide-[var(--hairline)]">
                   {/* Primary track: Gemini */}
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg-frame)]/50 px-4 lg:px-5">
+                    <div className="relative flex h-9 shrink-0 items-center justify-between gap-2 bg-[var(--bg-frame)]/50 px-4 lg:px-5">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="text-xs font-semibold text-[var(--ink-primary)]">
                           {geminiLabel}
@@ -1670,6 +1685,7 @@ export function TranslatorConsole() {
                           compact
                         />
                       </div>
+                      <HeaderHairline status={status} />
                     </div>
 
                     <div className="flex min-h-[150px] flex-1 flex-col overflow-auto px-4 py-3.5 lg:px-5">
@@ -1703,7 +1719,7 @@ export function TranslatorConsole() {
 
                   {/* Secondary track: Qwen */}
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg-frame)]/50 px-4 lg:px-5">
+                    <div className="relative flex h-9 shrink-0 items-center justify-between gap-2 bg-[var(--bg-frame)]/50 px-4 lg:px-5">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="text-xs font-semibold text-[var(--ink-primary)]">
                           {qwenLabel}
@@ -1718,7 +1734,7 @@ export function TranslatorConsole() {
                         {qwenConfigured ? (
                           <StatusIndicator status={qwenStatus} />
                         ) : (
-                          <span className="whitespace-nowrap font-mono text-[11px] leading-none text-[var(--ink-muted)]">
+                          <span className="whitespace-nowrap text-[11px] leading-none text-[var(--ink-muted)]">
                             {providersLoaded ? "Unconfigured" : "Checking"}
                           </span>
                         )}
@@ -1743,6 +1759,9 @@ export function TranslatorConsole() {
                           />
                         </div>
                       )}
+                      <HeaderHairline
+                        status={qwenConfigured ? qwenStatus : "idle"}
+                      />
                     </div>
 
                     <div className="flex min-h-[140px] flex-1 flex-col overflow-auto px-4 py-3.5 lg:px-5">
@@ -1791,7 +1810,59 @@ export function TranslatorConsole() {
                     />
                   </div>
                   {showNotesShelf && (
-                    <PhrasingNotesShelf
+                    <PhrasingNotesDrawer
+                      notes={notes}
+                      loading={notesLoading}
+                      error={notesError}
+                      open={notesOpen}
+                      disabled={notesDisabled}
+                      onRequest={() => void handleRequestNotes()}
+                      onUseAlternative={handleUseAlternative}
+                    />
+                  )}
+                </>
+              )}
+
+              <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] px-4 text-xs text-[var(--ink-secondary)] lg:px-5">
+                {compareMode ? (
+                  <>
+                    <span className="min-w-0 truncate">
+                      <span className="text-[var(--ink-muted)]">
+                        {geminiLabel}{" "}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {output.length.toLocaleString()}
+                      </span>
+                      {qwenConfigured && (
+                        <>
+                          <span
+                            className="mx-1.5 text-[var(--hairline)]"
+                            aria-hidden="true"
+                          >
+                            |
+                          </span>
+                          <span className="text-[var(--ink-muted)]">
+                            {qwenLabel}{" "}
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            {qwenOutput.length.toLocaleString()}
+                          </span>
+                        </>
+                      )}
+                      <span className="text-[var(--ink-muted)]"> chars</span>
+                    </span>
+                    <span className="hidden shrink-0 text-[var(--ink-muted)] sm:inline">
+                      {getTelemetrySummary(
+                        direction,
+                        mode,
+                        spokenTone,
+                        politeEnding,
+                      )}
+                    </span>
+                  </>
+                ) : showNotesShelf ? (
+                  <>
+                    <PhrasingNotesBarControl
                       notes={notes}
                       loading={notesLoading}
                       error={notesError}
@@ -1799,11 +1870,42 @@ export function TranslatorConsole() {
                       disabled={notesDisabled}
                       onRequest={() => void handleRequestNotes()}
                       onToggle={() => setNotesOpen((prev) => !prev)}
-                      onUseAlternative={handleUseAlternative}
                     />
-                  )}
-                </>
-              )}
+                    <span className="shrink-0 text-[var(--ink-muted)]">
+                      <span className="font-mono tabular-nums">
+                        {output.length.toLocaleString()}
+                      </span>{" "}
+                      chars
+                    </span>
+                  </>
+                ) : output.length > 0 ? (
+                  <>
+                    <span className="shrink-0">
+                      <span className="font-mono tabular-nums">
+                        {output.length.toLocaleString()}
+                      </span>
+                      <span className="text-[var(--ink-muted)]"> chars</span>
+                    </span>
+                    <span className="hidden truncate text-[var(--ink-muted)] sm:inline">
+                      {getTelemetrySummary(
+                        direction,
+                        mode,
+                        spokenTone,
+                        politeEnding,
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <span className="truncate text-[var(--ink-muted)]">
+                    {getTelemetrySummary(
+                      direction,
+                      mode,
+                      spokenTone,
+                      politeEnding,
+                    )}
+                  </span>
+                )}
+              </div>
             </section>
           </main>
 
@@ -1820,38 +1922,25 @@ export function TranslatorConsole() {
         </div>
 
         {/* Action and telemetry footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] bg-[var(--bg-rail)] px-4 py-2.5 lg:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tabular-nums text-[var(--ink-secondary)]">
-            {meta ? (
+        <footer className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] bg-[var(--bg-rail)] px-4 py-2.5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
+            <span className="truncate font-mono">
+              {meta?.provider ?? "gemini"} · {meta?.model ?? geminiModel}
+            </span>
+            {latencyMs !== null && (
               <>
-                <span className="truncate">
-                  {meta.provider} · {meta.model}
+                <span
+                  className="h-3.5 w-px shrink-0 bg-[var(--hairline)]"
+                  aria-hidden="true"
+                />
+                <span className="shrink-0 font-mono tabular-nums">
+                  {latencyMs.toLocaleString()} ms
                 </span>
-                {latencyMs !== null && (
-                  <>
-                    <span
-                      className="text-[var(--hairline)]"
-                      aria-hidden="true"
-                    >
-                      |
-                    </span>
-                    <span>{latencyMs.toLocaleString()} ms</span>
-                  </>
-                )}
               </>
-            ) : (
-              <span>
-                {getTelemetrySummary(
-                  direction,
-                  mode,
-                  spokenTone,
-                  politeEnding,
-                )}
-              </span>
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {isAnyStreaming && (
               <button
                 type="button"
@@ -1866,7 +1955,7 @@ export function TranslatorConsole() {
               type="button"
               onClick={() => void handleTranslate()}
               disabled={translateDisabled}
-              className="inline-flex items-center gap-2 rounded-[4px] bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-[4px] bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--accent-disabled-bg)] disabled:text-[var(--accent-disabled-ink)] disabled:opacity-100 disabled:hover:bg-[var(--accent-disabled-bg)]"
             >
               <SendIcon className="h-3.5 w-3.5" />
               <span>Translate</span>
@@ -1902,7 +1991,7 @@ function CopyButton({
       } ${
         copied
           ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
-          : "border-[var(--hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+          : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
       }`}
     >
       {copied ? (
@@ -1970,11 +2059,53 @@ function ProviderTrackBody({
   );
 }
 
+function HeaderHairline({ status }: { status: ConsoleStatus }) {
+  switch (status) {
+    case "streaming":
+      return (
+        <span
+          className="stream-header-line pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
+          aria-hidden="true"
+        />
+      );
+    case "done":
+      return (
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent)]"
+          aria-hidden="true"
+        />
+      );
+    case "stopped":
+      return (
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0 border-t border-dashed border-[var(--ink-muted)]"
+          aria-hidden="true"
+        />
+      );
+    case "error":
+      return (
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--danger)]"
+          aria-hidden="true"
+        />
+      );
+    case "stale":
+    case "idle":
+    default:
+      return (
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[var(--hairline)]"
+          aria-hidden="true"
+        />
+      );
+  }
+}
+
 function StatusIndicator({ status }: { status: ConsoleStatus }) {
   switch (status) {
     case "streaming":
       return (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[11px] leading-none text-[var(--accent)]">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] leading-none text-[var(--accent)]">
           <span
             className="stream-dash-line inline-block h-[2px] w-5"
             aria-hidden="true"
@@ -1984,7 +2115,7 @@ function StatusIndicator({ status }: { status: ConsoleStatus }) {
       );
     case "done":
       return (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[11px] leading-none text-[var(--accent)]">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] leading-none text-[var(--accent)]">
           <span
             className="inline-block h-[2px] w-5 bg-[var(--accent)]"
             aria-hidden="true"
@@ -1994,7 +2125,7 @@ function StatusIndicator({ status }: { status: ConsoleStatus }) {
       );
     case "stale":
       return (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[11px] leading-none text-[var(--ink-secondary)]">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] leading-none text-[var(--ink-secondary)]">
           <span
             className="inline-block h-[1px] w-4 bg-[var(--ink-muted)]"
             aria-hidden="true"
@@ -2004,7 +2135,7 @@ function StatusIndicator({ status }: { status: ConsoleStatus }) {
       );
     case "stopped":
       return (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[11px] leading-none text-[var(--ink-secondary)]">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] leading-none text-[var(--ink-secondary)]">
           <span
             className="inline-block w-5 border-t border-dashed border-[var(--ink-muted)]"
             aria-hidden="true"
@@ -2014,7 +2145,7 @@ function StatusIndicator({ status }: { status: ConsoleStatus }) {
       );
     case "error":
       return (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[11px] leading-none text-[var(--danger)]">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] leading-none text-[var(--danger)]">
           <span
             className="inline-block h-[2px] w-5 bg-[var(--danger)]"
             aria-hidden="true"
@@ -2025,7 +2156,7 @@ function StatusIndicator({ status }: { status: ConsoleStatus }) {
     case "idle":
     default:
       return (
-        <span className="inline-flex items-center gap-2 whitespace-nowrap font-mono text-[11px] leading-none text-[var(--ink-muted)]">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[11px] leading-none text-[var(--ink-muted)]">
           <span
             className="inline-block h-[1px] w-4 bg-[var(--ink-muted)]/60"
             aria-hidden="true"
