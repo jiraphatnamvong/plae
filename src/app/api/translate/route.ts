@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { getTranslatorProvider } from "@/lib/providers";
-import type { Direction, RegisterMode } from "@/lib/providers/types";
+import {
+  ProviderConfigError,
+  type Direction,
+  type PoliteEnding,
+  type RegisterMode,
+  type SpokenTone,
+  type TranslateRequest,
+} from "@/lib/providers/types";
 
 const MAX_TEXT_LENGTH = 3000;
-const PLACEHOLDER_API_KEY = "your_google_ai_studio_api_key_here";
 
 function isDirection(value: unknown): value is Direction {
   return value === "th-to-en" || value === "en-to-th";
@@ -11,6 +17,14 @@ function isDirection(value: unknown): value is Direction {
 
 function isRegisterMode(value: unknown): value is RegisterMode {
   return value === "written" || value === "spoken";
+}
+
+function isSpokenTone(value: unknown): value is SpokenTone {
+  return value === "polite" || value === "casual";
+}
+
+function isPoliteEnding(value: unknown): value is PoliteEnding {
+  return value === "neutral" || value === "krub" || value === "ka";
 }
 
 function isRateLimitError(err: unknown): boolean {
@@ -29,9 +43,17 @@ function isRateLimitError(err: unknown): boolean {
   return false;
 }
 
-function sanitizeErrorMessage(raw: string, apiKey: string): string {
-  if (!apiKey) return raw;
-  return raw.split(apiKey).join("[REDACTED]");
+function sanitizeErrorMessage(raw: string): string {
+  const secrets = [
+    process.env.GEMINI_API_KEY?.trim(),
+    process.env.QWEN_API_KEY?.trim(),
+  ].filter((secret): secret is string => Boolean(secret));
+
+  let sanitized = raw;
+  for (const secret of secrets) {
+    sanitized = sanitized.split(secret).join("[REDACTED]");
+  }
+  return sanitized;
 }
 
 export async function POST(request: Request) {
@@ -42,14 +64,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  if (typeof body !== "object" || body === null) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return NextResponse.json(
       { error: "Request body must be a JSON object." },
       { status: 400 },
     );
   }
 
-  const { text, direction, mode } = body as Record<string, unknown>;
+  const { text, direction, mode, spokenTone, politeEnding } = body as Record<
+    string,
+    unknown
+  >;
 
   if (typeof text !== "string") {
     return NextResponse.json(
@@ -87,30 +112,40 @@ export async function POST(request: Request) {
     );
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
-  if (!apiKey || apiKey === PLACEHOLDER_API_KEY) {
+  if (spokenTone !== undefined && !isSpokenTone(spokenTone)) {
     return NextResponse.json(
-      {
-        error:
-          "GEMINI_API_KEY is not configured. Add it to .env.local and restart the dev server.",
-      },
-      { status: 503 },
+      { error: "Field 'spokenTone' must be 'polite' or 'casual'." },
+      { status: 400 },
     );
   }
 
+  if (politeEnding !== undefined && !isPoliteEnding(politeEnding)) {
+    return NextResponse.json(
+      { error: "Field 'politeEnding' must be 'neutral', 'krub', or 'ka'." },
+      { status: 400 },
+    );
+  }
+
+  const translateReq: TranslateRequest = {
+    text: trimmedText,
+    direction,
+    mode,
+    ...(spokenTone !== undefined ? { spokenTone } : {}),
+    ...(politeEnding !== undefined ? { politeEnding } : {}),
+  };
+
   try {
     const provider = getTranslatorProvider();
-    const result = await provider.translate({
-      text: trimmedText,
-      direction,
-      mode,
-    });
+    const result = await provider.translate(translateReq, request.signal);
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
+    if (err instanceof ProviderConfigError) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
     const rateLimited = isRateLimitError(err);
     const rawMessage =
       err instanceof Error ? err.message : "Translation request failed.";
-    const message = sanitizeErrorMessage(rawMessage, apiKey);
+    const message = sanitizeErrorMessage(rawMessage);
     return NextResponse.json(
       {
         error: rateLimited

@@ -1,0 +1,154 @@
+[
+  {
+    "id": "th-en-written-1",
+    "direction": "th-to-en",
+    "mode": "written",
+    "spokenTone": null,
+    "politeEnding": null,
+    "input": "ส่งไฟล์สรุปการประชุมแนบมาให้เรียบร้อยแล้ว หากต้องการแก้ไขข้อมูลในส่วนใดหรือมีข้อสงสัยเพิ่มเติม สามารถแจ้งกลับได้ภายในวันศุกร์นี้",
+    "focus": "Pro-drop Thai email update: infers omitted subject ('I have attached...') and addressee while keeping polished, slang-free English prose",
+    "mustNotMatch": [
+      "\\b(gonna|wanna|kinda|sorta|yeah|hey|btw|asap|krub|khrap|ka|kha)\\b"
+    ]
+  },
+  {
+    "id": "th-en-written-2",
+    "direction": "th-to-en",
+    "mode": "written",
+    "spokenTone": null,
+    "politeEnding": null,
+    "input": "เนื่องจากระบบชำระเงินอยู่ระหว่างการปรับปรุงเพื่อยกระดับความปลอดภัยและรองรับปริมาณการใช้งานที่เพิ่มสูงขึ้น จึงขอระงับการให้บริการชั่วคราวตั้งแต่เวลา 01.00 น. ถึง 04.00 น. ของวันอาทิตย์นี้",
+    "focus": "Stacked Thai clauses in a formal announcement: restructures into clear, natural English prose rather than run-on literal clause order",
+    "mustNotMatch": [
+      "\\b(gonna|wanna|kinda|sorta|yeah|hey|btw|tbh|krub|khrap|ka|kha)\\b"
+    ]
+  },
+  {
+    "id": "th-en-written-3",
+    "direction": "th-to-en",
+    "mode": "written",
+    "spokenTone": null,
+    "politeEnding": null,
+    "input": "เมื่อกดบันทึก ระบบจะตรวจสอบความถูกต้องของข้อมูลก่อนส่งไปยังเซิร์ฟเวอร์ หากพบข้อผิดพลาดจะแสดงข้อความแจ้งเตือนสีแดงใต้ช่องที่ต้องแก้ไขโดยไม่ล้างข้อมูลที่กรอกไว้",
+    "focus": "Technical documentation note: infers implicit subjects ('when you click Save', 'it displays') and preserves precise technical register without colloquialisms",
+    "mustNotMatch": [
+      "\\b(gonna|wanna|kinda|totally|yup|nah|yeah|krub|khrap|ka|kha)\\b"
+    ]
+  },
+  {
+    "id": "en-th-written-1",
+    "direction": "en-to-th",
+    "mode": "written",
+    "spokenTone": null,
+    "politeEnding": null,
+    "input": "The report was reviewed by the committee before being approved for publication on the university website.",
+    "focus": "English passive voice ('was reviewed by'): convert to natural Thai active voice (e.g., คณะกรรมการได้พิจารณา...) instead of stiff ถูก...โดย; zero ครับ/ค่ะ/คะ",
+    "mustNotMatch": [
+      "ถูก(?!ต้อง|ใจ|หลัก|กฎหมาย|วิธี).{0,30}โดย"
+    ]
+  },
+  {
+    "id": "en-th-written-2",
+    "direction": "en-to-th",
+    "mode": "written",
+    "spokenTone": null,
+    "politeEnding": null,
+    "input": "User settings are automatically synchronized across devices and backed up daily by the server to prevent data loss.",
+    "focus": "Technical documentation passive ('are synchronized... backed up by'): rewrite in clean impersonal/active written Thai without stiff ถูก...โดย or spoken phrasing",
+    "mustNotMatch": [
+      "ถูก(?!ต้อง|ใจ|หลัก|กฎหมาย|วิธี).{0,30}โดย",
+      "โดน"
+    ]
+  },
+  {
+    "id": "en-th-written-3",
+    "direction": "en-to-th",
+    "mode": "written",
+    "spokenTone": null,
+    "politeEnding": null,
+    "input": "Please submit the revised project proposal by Friday at 5:00 PM so that our team has enough time to review the budget before Monday's meeting.",
+    "focus": "Formal email request: polished written Thai (กรุณา/โปรด) with zero ครับ/ค่ะ/คะ and no spoken particles like นะ or โดน",
+    "mustNotMatch": [
+      "ถูก(?!ต้อง|ใจ|หลัก|กฎหมาย|วิธี).{0,30}โดย",
+      "(?:จ๊ะ|จ้า|ป่ะ|ด้วยนะ|เถอะนะ|นะ\\s*$)",
+      "โดน"
+    ]
+  },
+  {
+    "id": "th-en-spoken-1",
+    "direction": "th-to-en",
+    "mode": "spoken",
+    "spokenTone": "polite",
+    "politeEnding": null,
+    "input": "เดี๋ยวผมช่วยเช็กไฟล์ให้นะครับ ไม่ต้องรีบเลย ส่งมาพรุ่งนี้เช้าก็ได้ครับ",
+    "focus": "Polite spoken Thai with ครับ/นะ/เลย softeners: natural contractions and reassuring tone ('no rush at all') without dropping warmth or transliterating particles",
+    "mustNotMatch": [
+      "\\b(krub|khrap|krap|ka|kha)\\b"
+    ]
+  },
+  {
+    "id": "th-en-spoken-2",
+    "direction": "th-to-en",
+    "mode": "spoken",
+    "spokenTone": "polite",
+    "politeEnding": null,
+    "input": "ถ้าติดตรงไหนก็ทักมาถามได้ตลอดเลยนะคะ เดี๋ยวเราช่วยดูด้วยกันค่ะ",
+    "focus": "Polite spoken Thai with ค่ะ/นะ/เลย encouragement: natural friendly English with contractions that conveys warmth instead of literal phrasing or transliterated particles",
+    "mustNotMatch": [
+      "\\b(krub|khrap|krap|ka|kha)\\b"
+    ]
+  },
+  {
+    "id": "th-en-spoken-3",
+    "direction": "th-to-en",
+    "mode": "spoken",
+    "spokenTone": "casual",
+    "politeEnding": null,
+    "input": "เฮ้ย วันนี้เหนื่อยมากอะ งานยังไม่เสร็จสักที เย็นนี้ไปหาอะไรกินข้างนอกป่ะ เดี๋ยวเลี้ยงเลย",
+    "focus": "Casual friend-to-friend Thai with อะ/ป่ะ/เลย: relaxed everyday English with contractions and idioms ('wanna grab something to eat', 'it's on me')",
+    "mustNotMatch": [
+      "\\b(kindly|please be advised|therefore|furthermore|sincerely|krub|khrap|krap|ka|kha)\\b"
+    ]
+  },
+  {
+    "id": "en-th-spoken-1",
+    "direction": "en-to-th",
+    "mode": "spoken",
+    "spokenTone": "polite",
+    "politeEnding": "krub",
+    "input": "I'm running about ten minutes late because of traffic. Could you start the meeting without me?",
+    "focus": "Polite spoken Thai (krub) statement + request: natural everyday phrasing (e.g., รถติด, ไปสาย) ending naturally with ครับ and zero female particles",
+    "mustNotMatch": [
+      "ค่ะ",
+      "(?:นะคะ|นะค่ะ|คะ(?=[\\s.,!?;:…)\"'”’]|$))",
+      "ถูก(?!ต้อง|ใจ|หลัก|กฎหมาย|วิธี).{0,30}โดย"
+    ]
+  },
+  {
+    "id": "en-th-spoken-2",
+    "direction": "en-to-th",
+    "mode": "spoken",
+    "spokenTone": "polite",
+    "politeEnding": "ka",
+    "input": "Wait, did the deadline get moved to Friday? I haven't had a chance to finish my slides yet.",
+    "focus": "Polite spoken Thai (ka) question + statement: tests คะ on the question clause (...เหรอคะ/ไหมคะ) vs ค่ะ on the statement clause, never swapped or written as นะค่ะ",
+    "mustNotMatch": [
+      "ครับ",
+      "นะค่ะ",
+      "(?:ไหม|มั้ย|เหรอ|รึยัง|หรือยัง|รึเปล่า|หรือเปล่า|อะไร|ที่ไหน|เมื่อไหร่|ยังไง|ทำไม)ค่ะ",
+      "ถูก(?!ต้อง|ใจ|หลัก|กฎหมาย|วิธี).{0,30}โดย"
+    ]
+  },
+  {
+    "id": "en-th-spoken-3",
+    "direction": "en-to-th",
+    "mode": "spoken",
+    "spokenTone": "casual",
+    "politeEnding": null,
+    "input": "I got yelled at by my boss this morning just because the Wi-Fi cut out during the demo.",
+    "focus": "Casual friend-to-friend adversity passive ('got yelled at by'): natural โดน + everyday wording instead of stiff ถูก...โดย, zero ครับ/ค่ะ/คะ",
+    "mustNotMatch": [
+      "ถูก(?!ต้อง|ใจ|หลัก|กฎหมาย|วิธี).{0,30}โดย"
+    ]
+  }
+]
