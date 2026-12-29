@@ -4,6 +4,7 @@ import {
   ProviderConfigError,
   type Direction,
   type PoliteEnding,
+  type ProviderId,
   type RegisterMode,
   type SpokenTone,
   type TranslateRequest,
@@ -25,6 +26,20 @@ function isSpokenTone(value: unknown): value is SpokenTone {
 
 function isPoliteEnding(value: unknown): value is PoliteEnding {
   return value === "neutral" || value === "krub" || value === "ka";
+}
+
+function isProviderId(value: unknown): value is ProviderId {
+  return value === "gemini" || value === "qwen";
+}
+
+function isAbortError(err: unknown): boolean {
+  if (err instanceof Error) {
+    return err.name === "AbortError";
+  }
+  if (typeof err === "object" && err !== null && "name" in err) {
+    return (err as { name?: unknown }).name === "AbortError";
+  }
+  return false;
 }
 
 function isRateLimitError(err: unknown): boolean {
@@ -71,10 +86,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const { text, direction, mode, spokenTone, politeEnding } = body as Record<
-    string,
-    unknown
-  >;
+  const {
+    text,
+    direction,
+    mode,
+    spokenTone,
+    politeEnding,
+    stream: requestedStream,
+    provider: requestedProvider,
+  } = body as Record<string, unknown>;
 
   if (typeof text !== "string") {
     return NextResponse.json(
@@ -126,6 +146,27 @@ export async function POST(request: Request) {
     );
   }
 
+  if (requestedStream !== undefined && typeof requestedStream !== "boolean") {
+    return NextResponse.json(
+      { error: "Field 'stream' must be a boolean." },
+      { status: 400 },
+    );
+  }
+
+  if (requestedProvider !== undefined && !isProviderId(requestedProvider)) {
+    return NextResponse.json(
+      { error: "Field 'provider' must be 'gemini' or 'qwen'." },
+      { status: 400 },
+    );
+  }
+
+  if (requestedProvider === "qwen") {
+    return NextResponse.json(
+      { error: "Qwen provider is not configured yet." },
+      { status: 503 },
+    );
+  }
+
   const translateReq: TranslateRequest = {
     text: trimmedText,
     direction,
@@ -134,11 +175,118 @@ export async function POST(request: Request) {
     ...(politeEnding !== undefined ? { politeEnding } : {}),
   };
 
+  const shouldStream =
+    requestedStream === true ||
+    (request.headers.get("accept")?.includes("application/x-ndjson") ?? false);
+
+  const provider = getTranslatorProvider();
+
+  if (shouldStream) {
+    if (!provider.isConfigured()) {
+      return NextResponse.json(
+        {
+          error: `${provider.name.toUpperCase()}_API_KEY is not configured. Add it to .env.local and restart the dev server.`,
+        },
+        { status: 503 },
+      );
+    }
+
+    const startedAt = Date.now();
+    const encoder = new TextEncoder();
+    let closed = false;
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (payload: Record<string, unknown>) => {
+          if (closed || request.signal.aborted) {
+            return;
+          }
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+          } catch {
+            closed = true;
+          }
+        };
+
+        const finish = () => {
+          if (closed) {
+            return;
+          }
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+            // Stream may already be closed or canceled by the client.
+          }
+        };
+
+        send({
+          type: "meta",
+          provider: provider.name,
+          model: provider.getModelName(),
+        });
+
+        try {
+          for await (const chunk of provider.translateStream(
+            translateReq,
+            request.signal,
+          )) {
+            if (closed || request.signal.aborted) {
+              break;
+            }
+            if (chunk.type === "delta") {
+              send({ type: "delta", text: chunk.text });
+            } else if (chunk.type === "done") {
+              send({
+                type: "done",
+                provider: chunk.provider,
+                model: chunk.model,
+                latencyMs: Date.now() - startedAt,
+              });
+            }
+          }
+        } catch (err) {
+          if (!request.signal.aborted && !isAbortError(err)) {
+            const rateLimited = isRateLimitError(err);
+            const rawMessage =
+              err instanceof Error
+                ? err.message
+                : "Translation request failed.";
+            const message = sanitizeErrorMessage(rawMessage);
+            send({
+              type: "error",
+              error: rateLimited
+                ? "Rate limit exceeded. Please wait a moment and try again."
+                : message || "Translation request failed.",
+              rateLimited,
+            });
+          }
+        } finally {
+          finish();
+        }
+      },
+      cancel() {
+        closed = true;
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  }
+
   try {
-    const provider = getTranslatorProvider();
     const result = await provider.translate(translateReq, request.signal);
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
+    if (request.signal.aborted || isAbortError(err)) {
+      return new Response(null, { status: 499 });
+    }
     if (err instanceof ProviderConfigError) {
       return NextResponse.json({ error: err.message }, { status: 503 });
     }

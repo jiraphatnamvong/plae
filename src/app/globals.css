@@ -2,16 +2,131 @@
 
 :root {
   color-scheme: light;
+  --bg-frame: #f4f6f8;
+  --bg-surface: #ffffff;
+  --bg-rail: #edf1f4;
+  --ink-primary: #111827;
+  --ink-secondary: #52606d;
+  --ink-muted: #5c6b7a;
+  --hairline: #d7dfe6;
+  --accent: #0f766e;
+  --accent-hover: #0d5f59;
+  --accent-tint: #e6f4f2;
+  --accent-tint-border: #99d5cf;
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+  --warning-border: #f3d28f;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --danger-border: #f5c2c2;
 }
 
-body {
-  background-color: #f8fafc;
+@theme inline {
+  --font-sans: var(--font-anuphan), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-frame);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  textarea,
+  input {
+    caret-color: var(--accent);
+  }
+}
+
+::selection {
+  background-color: #ccfbf1;
   color: #0f172a;
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    "Noto Sans Thai",
-    sans-serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c2cdd6 transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: #c2cdd6;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: #9aa7b4;
+}
+
+@keyframes stream-dash {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 16px 0;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  0%,
+  100% {
+    background-position: 200% 0;
+  }
+  50% {
+    background-position: 0 0;
+  }
+}
+
+.stream-dash-line {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--accent) 0,
+    var(--accent) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+  background-size: 16px 2px;
+  animation: stream-dash 0.7s linear infinite;
+}
+
+.skeleton-bar {
+  background-image: linear-gradient(
+    90deg,
+    var(--bg-rail) 0%,
+    #e2e8ee 45%,
+    var(--bg-rail) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-dash-line,
+  .skeleton-bar,
+  .stream-cursor {
+    animation: none;
+  }
+
+  .stream-dash-line {
+    background-position: 0 0;
+  }
+
+  .skeleton-bar {
+    background-image: none;
+    background-color: var(--bg-rail);
+  }
 }

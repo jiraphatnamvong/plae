@@ -18,6 +18,10 @@ export interface TranslateResult {
   model: string;
 }
 
+export type TranslateStreamChunk =
+  | { type: "delta"; text: string }
+  | { type: "done"; provider: ProviderId; model: string };
+
 export class ProviderConfigError extends Error {
   readonly statusCode = 503;
   constructor(message: string) {
@@ -28,6 +32,11 @@ export class ProviderConfigError extends Error {
 
 export interface TranslatorProvider {
   readonly name: ProviderId;
+  getModelName(): string;
   isConfigured(): boolean;
   translate(req: TranslateRequest, signal?: AbortSignal): Promise<TranslateResult>;
+  translateStream(
+    req: TranslateRequest,
+    signal?: AbortSignal,
+  ): AsyncGenerator<TranslateStreamChunk, void, void>;
 }
