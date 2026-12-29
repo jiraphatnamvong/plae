@@ -1,76 +1,20 @@
 import { NextResponse } from "next/server";
+import {
+  MAX_TEXT_LENGTH,
+  isAbortError,
+  isDirection,
+  isPoliteEnding,
+  isRateLimitError,
+  isRegisterMode,
+  isSpokenTone,
+  sanitizeErrorMessage,
+} from "@/lib/api-helpers";
 import { getTranslatorProvider } from "@/lib/providers";
 import {
   ProviderConfigError,
-  type Direction,
-  type PoliteEnding,
-  type ProviderId,
-  type RegisterMode,
-  type SpokenTone,
   type TranslateRequest,
 } from "@/lib/providers/types";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-
-const MAX_TEXT_LENGTH = 3000;
-
-function isDirection(value: unknown): value is Direction {
-  return value === "th-to-en" || value === "en-to-th";
-}
-
-function isRegisterMode(value: unknown): value is RegisterMode {
-  return value === "written" || value === "spoken";
-}
-
-function isSpokenTone(value: unknown): value is SpokenTone {
-  return value === "polite" || value === "casual";
-}
-
-function isPoliteEnding(value: unknown): value is PoliteEnding {
-  return value === "neutral" || value === "krub" || value === "ka";
-}
-
-function isProviderId(value: unknown): value is ProviderId {
-  return value === "gemini" || value === "qwen";
-}
-
-function isAbortError(err: unknown): boolean {
-  if (err instanceof Error) {
-    return err.name === "AbortError";
-  }
-  if (typeof err === "object" && err !== null && "name" in err) {
-    return (err as { name?: unknown }).name === "AbortError";
-  }
-  return false;
-}
-
-function isRateLimitError(err: unknown): boolean {
-  if (typeof err === "object" && err !== null && "status" in err) {
-    if ((err as { status?: unknown }).status === 429) {
-      return true;
-    }
-  }
-  if (err instanceof Error) {
-    return (
-      err.message.includes("429") ||
-      err.message.includes("RESOURCE_EXHAUSTED") ||
-      err.message.toLowerCase().includes("rate limit")
-    );
-  }
-  return false;
-}
-
-function sanitizeErrorMessage(raw: string): string {
-  const secrets = [
-    process.env.GEMINI_API_KEY?.trim(),
-    process.env.QWEN_API_KEY?.trim(),
-  ].filter((secret): secret is string => Boolean(secret));
-
-  let sanitized = raw;
-  for (const secret of secrets) {
-    sanitized = sanitized.split(secret).join("[REDACTED]");
-  }
-  return sanitized;
-}
 
 export async function POST(request: Request) {
   const rl = checkRateLimit("translate", getClientIp(request), {
@@ -111,7 +55,6 @@ export async function POST(request: Request) {
     spokenTone,
     politeEnding,
     stream: requestedStream,
-    provider: requestedProvider,
   } = body as Record<string, unknown>;
 
   if (typeof text !== "string") {
@@ -171,15 +114,6 @@ export async function POST(request: Request) {
     );
   }
 
-  if (requestedProvider !== undefined && !isProviderId(requestedProvider)) {
-    return NextResponse.json(
-      { error: "Field 'provider' must be 'gemini' or 'qwen'." },
-      { status: 400 },
-    );
-  }
-
-  const providerId: ProviderId = requestedProvider ?? "gemini";
-
   const translateReq: TranslateRequest = {
     text: trimmedText,
     direction,
@@ -192,7 +126,7 @@ export async function POST(request: Request) {
     requestedStream === true ||
     (request.headers.get("accept")?.includes("application/x-ndjson") ?? false);
 
-  const provider = getTranslatorProvider(providerId);
+  const provider = getTranslatorProvider();
 
   if (shouldStream) {
     if (!provider.isConfigured()) {

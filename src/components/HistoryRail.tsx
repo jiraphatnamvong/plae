@@ -14,9 +14,21 @@ export interface HistoryRailProps {
 }
 
 function formatDirectionTag(entry: HistoryEntry): string {
-  const dir = entry.direction === "th-to-en" ? "TH→EN" : "EN→TH";
   const reg = entry.mode === "written" ? "Written" : "Spoken";
-  return `${dir} · ${reg}`;
+  const tone =
+    entry.spokenTone === "casual"
+      ? "Casual"
+      : entry.spokenTone === "polite"
+        ? "Polite"
+        : null;
+  const style = tone ? `${reg} · ${tone}` : reg;
+  if (entry.task === "grammar") {
+    const lang =
+      entry.language ?? (entry.direction === "th-to-en" ? "th" : "en");
+    return `${lang.toUpperCase()} · Grammar · ${style}`;
+  }
+  const dir = entry.direction === "th-to-en" ? "TH→EN" : "EN→TH";
+  return `${dir} · ${style}`;
 }
 
 function formatRelativeTime(timestamp: number, now: number): string {

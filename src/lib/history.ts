@@ -1,5 +1,7 @@
 import type {
+  AppTask,
   Direction,
+  Language,
   PoliteEnding,
   ProviderId,
   RegisterMode,
@@ -12,9 +14,11 @@ const MAX_ENTRIES = 40;
 export interface HistoryEntry {
   id: string;
   createdAt: number;
+  task?: AppTask;
   text: string;
   translation: string;
   direction: Direction;
+  language?: Language;
   mode: RegisterMode;
   spokenTone?: SpokenTone;
   politeEnding?: PoliteEnding;
@@ -87,9 +91,11 @@ export function saveHistoryEntry(
   const newest = current[0];
   if (
     newest &&
+    (newest.task ?? "translate") === (entry.task ?? "translate") &&
     newest.text === entry.text &&
     newest.translation === entry.translation &&
     newest.direction === entry.direction &&
+    newest.language === entry.language &&
     newest.mode === entry.mode &&
     newest.spokenTone === entry.spokenTone &&
     newest.politeEnding === entry.politeEnding &&

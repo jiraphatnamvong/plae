@@ -5,6 +5,8 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
 } from "react";
 import { detectDirection } from "@/lib/detect-language";
 import {
@@ -14,8 +16,23 @@ import {
   saveHistoryEntry,
   type HistoryEntry,
 } from "@/lib/history";
+import { prepareImageForOcr } from "@/lib/image-utils";
+import {
+  MAX_RECORDING_SEC,
+  blobToBase64,
+  formatDuration,
+  hasAudibleAudio,
+  isTtsSupported,
+  pickAudioMimeType,
+  speakText,
+  startLiveSpeechRecognition,
+  stopSpeaking,
+  type LiveSpeechController,
+} from "@/lib/voice-utils";
 import type {
+  AppTask,
   Direction,
+  Language,
   PoliteEnding,
   ProviderId,
   RegisterMode,
@@ -25,7 +42,6 @@ import { HistoryRail } from "@/components/HistoryRail";
 import {
   PhrasingNotesBarControl,
   PhrasingNotesDrawer,
-  PhrasingNotesShelf,
   type PhrasingNote,
 } from "@/components/PhrasingNotesShelf";
 import {
@@ -33,11 +49,13 @@ import {
   CheckIcon,
   ClearIcon,
   ClockIcon,
-  ColumnsIcon,
   CopyIcon,
+  ImageIcon,
+  MicIcon,
   SendIcon,
   StopIcon,
   SwapIcon,
+  VolumeIcon,
   WifiOffIcon,
 } from "@/components/Icons";
 
@@ -59,16 +77,11 @@ interface StreamMeta {
   model: string;
 }
 
-interface ProviderInfo {
-  id: ProviderId;
-  label: string;
-  model: string;
-  configured: boolean;
-}
-
 interface RunSnapshot {
+  task: AppTask;
   text: string;
   direction: Direction;
+  language: Language;
   mode: RegisterMode;
   spokenTone: SpokenTone;
   politeEnding: PoliteEnding;
@@ -80,7 +93,7 @@ interface SamplePrompt {
   text: string;
 }
 
-const SAMPLE_PROMPTS: readonly SamplePrompt[] = [
+const TRANSLATE_SAMPLE_PROMPTS: readonly SamplePrompt[] = [
   {
     id: "th-email",
     label: "Thai email",
@@ -98,19 +111,43 @@ const SAMPLE_PROMPTS: readonly SamplePrompt[] = [
   },
 ];
 
+const GRAMMAR_SAMPLE_PROMPTS: readonly SamplePrompt[] = [
+  {
+    id: "grammar-en-email",
+    label: "English email",
+    text: "I am write to inform you that our team already finish the prototype yesterday. Please kindly check the attach report and let me know if you have any feedbacks.",
+  },
+  {
+    id: "grammar-en-chat",
+    label: "English chat",
+    text: "Sorry I late for the meeting today, the traffic very jam near Siam. Can we start now?",
+  },
+  {
+    id: "grammar-th-spelling",
+    label: "Thai spelling",
+    text: "ขออนุญาติส่งไฟล์สรุปงานให้ดูนะค่ะ รบกวนช่วยเช็กตัวเลขให้หน่อยได้ไหมค่ะ ถ้ามีตรงไหนต้องแก้บอกได้เลยคะ",
+  },
+];
+
 function snapshotsEqual(a: RunSnapshot, b: RunSnapshot): boolean {
-  if (a.text !== b.text || a.direction !== b.direction || a.mode !== b.mode) {
+  if (
+    a.task !== b.task ||
+    a.text !== b.text ||
+    a.mode !== b.mode ||
+    a.spokenTone !== b.spokenTone
+  ) {
     return false;
   }
-  if (a.mode === "spoken") {
-    if (a.spokenTone !== b.spokenTone) {
-      return false;
-    }
-    if (
-      a.spokenTone === "polite" &&
-      a.direction === "en-to-th" &&
-      a.politeEnding !== b.politeEnding
-    ) {
+  if (a.task === "translate" && a.direction !== b.direction) {
+    return false;
+  }
+  if (a.task === "grammar" && a.language !== b.language) {
+    return false;
+  }
+  if (a.mode === "spoken" && a.spokenTone === "polite") {
+    const targetIsThai =
+      a.task === "translate" ? a.direction === "en-to-th" : a.language === "th";
+    if (targetIsThai && a.politeEnding !== b.politeEnding) {
       return false;
     }
   }
@@ -118,14 +155,51 @@ function snapshotsEqual(a: RunSnapshot, b: RunSnapshot): boolean {
 }
 
 function getRegisterGuide(
+  task: AppTask,
   direction: Direction,
+  language: Language,
   mode: RegisterMode,
   spokenTone: SpokenTone,
   politeEnding: PoliteEnding,
 ): string {
-  if (direction === "en-to-th") {
+  const targetIsThai =
+    task === "translate" ? direction === "en-to-th" : language === "th";
+
+  if (task === "grammar") {
+    if (targetIsThai) {
+      if (mode === "written") {
+        return spokenTone === "casual"
+          ? "Grammar check (Written Thai · Casual) — fixes spelling and phrasing in approachable written Thai without ครับ/ค่ะ."
+          : "Grammar check (Written Thai · Polite) — fixes spelling, tone marks, and polished formal phrasing without ครับ/ค่ะ.";
+      }
+      if (spokenTone === "casual") {
+        return "Grammar check (Spoken Thai · Casual) — fixes spelling and phrasing in relaxed everyday Thai without ครับ/ค่ะ.";
+      }
+      if (politeEnding === "krub") {
+        return "Grammar check (Spoken Thai · Polite · ครับ) — fixes spelling and phrasing with natural ครับ endings.";
+      }
+      if (politeEnding === "ka") {
+        return "Grammar check (Spoken Thai · Polite · ค่ะ) — fixes spelling and ค่ะ/คะ accuracy in polite spoken Thai.";
+      }
+      return "Grammar check (Spoken Thai · Polite · Neutral) — fixes spelling and phrasing without gendered ครับ/ค่ะ.";
+    }
+
     if (mode === "written") {
-      return "Written Thai — natural active voice, no spoken particles or ครับ/ค่ะ.";
+      return spokenTone === "casual"
+        ? "Grammar check (Written English · Casual) — fixes grammar in clear, approachable written English for team notes or posts."
+        : "Grammar check (Written English · Polite) — fixes grammar, tense, articles, and phrasing for polished formal prose.";
+    }
+    if (spokenTone === "casual") {
+      return "Grammar check (Spoken English · Casual) — fixes grammar while keeping a relaxed, friend-to-friend tone.";
+    }
+    return "Grammar check (Spoken English · Polite) — fixes grammar while keeping warm, conversational phrasing.";
+  }
+
+  if (targetIsThai) {
+    if (mode === "written") {
+      return spokenTone === "casual"
+        ? "Written Thai (Casual) — approachable written Thai for team notes or posts, no ครับ/ค่ะ."
+        : "Written Thai (Polite) — polished active-voice prose, no spoken particles or ครับ/ค่ะ.";
     }
     if (spokenTone === "casual") {
       return "Spoken Thai (Casual) — relaxed everyday wording for friends or peers, without ครับ/ค่ะ.";
@@ -140,7 +214,9 @@ function getRegisterGuide(
   }
 
   if (mode === "written") {
-    return "Written English — natural active prose with clear structure and a neutral tone.";
+    return spokenTone === "casual"
+      ? "Written English (Casual) — clear, friendly written prose suitable for team chat or notes."
+      : "Written English (Polite) — natural active prose with formal structure and no slang.";
   }
   if (spokenTone === "casual") {
     return "Spoken English (Casual) — relaxed everyday phrasing with natural contractions.";
@@ -149,26 +225,36 @@ function getRegisterGuide(
 }
 
 function getTelemetrySummary(
+  task: AppTask,
   direction: Direction,
+  language: Language,
   mode: RegisterMode,
   spokenTone: SpokenTone,
   politeEnding: PoliteEnding,
 ): string {
-  const dir = direction === "th-to-en" ? "TH → EN" : "EN → TH";
-  if (mode === "written") {
-    return `${dir} · Written`;
-  }
+  const prefix =
+    task === "translate"
+      ? direction === "th-to-en"
+        ? "TH → EN"
+        : "EN → TH"
+      : `${language.toUpperCase()} · Grammar`;
+  const targetIsThai =
+    task === "translate" ? direction === "en-to-th" : language === "th";
   const tone = spokenTone === "polite" ? "Polite" : "Casual";
-  if (spokenTone === "polite" && direction === "en-to-th") {
+
+  if (mode === "written") {
+    return `${prefix} · Written · ${tone}`;
+  }
+  if (spokenTone === "polite" && targetIsThai) {
     const ending =
       politeEnding === "krub"
         ? "ครับ"
         : politeEnding === "ka"
           ? "ค่ะ"
           : "Neutral";
-    return `${dir} · Spoken · ${tone} · ${ending}`;
+    return `${prefix} · Spoken · ${tone} · ${ending}`;
   }
-  return `${dir} · Spoken · ${tone}`;
+  return `${prefix} · Spoken · ${tone}`;
 }
 
 function parseRetryAfterSeconds(
@@ -200,21 +286,14 @@ function parseRetryAfterSeconds(
 }
 
 interface StreamCallbacks {
+  endpoint: "/api/translate" | "/api/grammar";
   controller: AbortController;
-  payload: {
-    text: string;
-    direction: Direction;
-    mode: RegisterMode;
-    spokenTone?: SpokenTone;
-    politeEnding?: PoliteEnding;
-    provider?: ProviderId;
-    stream: true;
-  };
+  payload: Record<string, unknown>;
   isCurrent: () => boolean;
   onMeta: (meta: StreamMeta) => void;
   onDelta: (accumulated: string) => void;
   onDone: (result: {
-    translation: string;
+    output: string;
     meta: StreamMeta | null;
     latencyMs: number | null;
   }) => void;
@@ -222,7 +301,8 @@ interface StreamCallbacks {
   onRateLimit: (seconds: number) => void;
 }
 
-async function runTranslationStream({
+async function runTextStream({
+  endpoint,
   controller,
   payload,
   isCurrent,
@@ -236,7 +316,7 @@ async function runTranslationStream({
   let shouldCancelReader = false;
 
   try {
-    const response = await fetch("/api/translate", {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -332,7 +412,7 @@ async function runTranslationStream({
           streamLatency = parsed.latencyMs;
         }
         onDone({
-          translation: accumulated,
+          output: accumulated,
           meta: streamMeta,
           latencyMs: streamLatency,
         });
@@ -353,7 +433,7 @@ async function runTranslationStream({
         const baseMessage =
           typeof parsed.error === "string" && parsed.error.trim()
             ? parsed.error
-            : "Translation failed. Please try again.";
+            : "Request failed. Please try again.";
         onError(baseMessage);
         return false;
       }
@@ -391,14 +471,12 @@ async function runTranslationStream({
     if (!receivedDone && !controller.signal.aborted && isCurrent()) {
       if (accumulated.length > 0) {
         onDone({
-          translation: accumulated,
+          output: accumulated,
           meta: streamMeta,
           latencyMs: streamLatency,
         });
       } else {
-        onError(
-          "The stream ended before returning a translation. Please try again.",
-        );
+        onError("The stream ended before returning a result. Please try again.");
       }
     }
   } catch (err) {
@@ -407,8 +485,8 @@ async function runTranslationStream({
     }
     const message =
       err instanceof SyntaxError
-        ? "Received an unreadable response from the translation stream."
-        : "Could not reach /api/translate. Check your connection and try again.";
+        ? "Received an unreadable response from the server stream."
+        : `Could not reach ${endpoint}. Check your connection and try again.`;
     onError(message);
   } finally {
     if (reader) {
@@ -420,9 +498,15 @@ async function runTranslationStream({
   }
 }
 
-export function TranslatorConsole() {
+export function TranslatorConsole({
+  defaultModel = "gemini-3.5-flash-lite",
+}: {
+  defaultModel?: string;
+}) {
+  const [task, setTask] = useState<AppTask>("translate");
   const [text, setText] = useState("");
   const [direction, setDirection] = useState<Direction>("th-to-en");
+  const [language, setLanguage] = useState<Language>("en");
   const [autoDetect, setAutoDetect] = useState(true);
   const [mode, setMode] = useState<RegisterMode>("written");
   const [spokenTone, setSpokenTone] = useState<SpokenTone>("polite");
@@ -434,17 +518,6 @@ export function TranslatorConsole() {
   const [meta, setMeta] = useState<StreamMeta | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-
-  const [qwenOutput, setQwenOutput] = useState("");
-  const [qwenStatus, setQwenStatus] = useState<ConsoleStatus>("idle");
-  const [qwenError, setQwenError] = useState<string | null>(null);
-  const [qwenMeta, setQwenMeta] = useState<StreamMeta | null>(null);
-  const [qwenLatencyMs, setQwenLatencyMs] = useState<number | null>(null);
-  const [qwenCopied, setQwenCopied] = useState(false);
-
-  const [compareMode, setCompareMode] = useState(false);
-  const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
-  const [providersLoaded, setProvidersLoaded] = useState(false);
 
   const [notes, setNotes] = useState<PhrasingNote[] | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -458,14 +531,36 @@ export function TranslatorConsole() {
   const [isOffline, setIsOffline] = useState(false);
   const [retryAfterSec, setRetryAfterSec] = useState(0);
 
+  const [mediaBusy, setMediaBusy] = useState<"image" | "voice" | null>(null);
+  const [voiceBusyLabel, setVoiceBusyLabel] = useState("Transcribing voice…");
+  const [mediaNotice, setMediaNotice] = useState<{
+    kind: "info" | "error";
+    text: string;
+  } | null>(null);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [liveDictationActive, setLiveDictationActive] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [ttsAvailable, setTtsAvailable] = useState(false);
+
   const abortControllerRef = useRef<AbortController | null>(null);
-  const qwenAbortRef = useRef<AbortController | null>(null);
   const notesAbortRef = useRef<AbortController | null>(null);
+  const mediaAbortRef = useRef<AbortController | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const speechControllerRef = useRef<LiveSpeechController | null>(null);
+  const voiceBaseTextRef = useRef<string>("");
+  const liveTranscriptRef = useRef<string>("");
+  const audioChunksRef = useRef<Blob[]>([]);
+  const discardRecordingRef = useRef(false);
+  const recordingTimerRef = useRef<number | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const lastRunRef = useRef<RunSnapshot | null>(null);
-  const qwenLastRunRef = useRef<RunSnapshot | null>(null);
   const copyTimerRef = useRef<number | null>(null);
-  const qwenCopyTimerRef = useRef<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const textRef = useRef(text);
+  textRef.current = text;
   const translateActionRef = useRef<{
     disabled: boolean;
     run: () => void;
@@ -474,6 +569,7 @@ export function TranslatorConsole() {
   useEffect(() => {
     setHistory(loadHistory());
     setIsOffline(!navigator.onLine);
+    setTtsAvailable(isTtsSupported());
 
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
@@ -494,51 +590,33 @@ export function TranslatorConsole() {
     };
     window.addEventListener("keydown", handleGlobalKeyDown);
 
-    const controller = new AbortController();
-    fetch("/api/providers", { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) {
-          return;
-        }
-        const data = (await response.json()) as { providers?: unknown };
-        if (Array.isArray(data.providers)) {
-          const valid = data.providers.filter(
-            (item): item is ProviderInfo =>
-              Boolean(item) &&
-              typeof item === "object" &&
-              (item.id === "gemini" || item.id === "qwen") &&
-              typeof item.label === "string" &&
-              typeof item.model === "string" &&
-              typeof item.configured === "boolean",
-          );
-          setProviders(valid);
-        }
-      })
-      .catch(() => {
-        // Provider discovery is best-effort; fallback labels stay active.
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setProvidersLoaded(true);
-        }
-      });
-
     return () => {
-      controller.abort();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("keydown", handleGlobalKeyDown);
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
-      qwenAbortRef.current?.abort();
-      qwenAbortRef.current = null;
       notesAbortRef.current?.abort();
       notesAbortRef.current = null;
+      mediaAbortRef.current?.abort();
+      mediaAbortRef.current = null;
+      discardRecordingRef.current = true;
+      speechControllerRef.current?.stop();
+      speechControllerRef.current = null;
+      if (recordingTimerRef.current !== null) {
+        window.clearInterval(recordingTimerRef.current);
+      }
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive"
+      ) {
+        mediaRecorderRef.current.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      stopSpeaking();
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
-      }
-      if (qwenCopyTimerRef.current !== null) {
-        window.clearTimeout(qwenCopyTimerRef.current);
       }
     };
   }, []);
@@ -568,25 +646,10 @@ export function TranslatorConsole() {
     setCopied(false);
   }
 
-  function clearQwenCopyTimer() {
-    if (qwenCopyTimerRef.current !== null) {
-      window.clearTimeout(qwenCopyTimerRef.current);
-      qwenCopyTimerRef.current = null;
-    }
-    setQwenCopied(false);
-  }
-
   function abortPrimaryStream() {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
-    }
-  }
-
-  function abortQwenStream() {
-    if (qwenAbortRef.current) {
-      qwenAbortRef.current.abort();
-      qwenAbortRef.current = null;
     }
   }
 
@@ -605,30 +668,503 @@ export function TranslatorConsole() {
     setNotesOpen(false);
   }
 
-  function resetQwenState() {
-    abortQwenStream();
-    clearQwenCopyTimer();
-    setQwenOutput("");
-    setQwenStatus("idle");
-    setQwenError(null);
-    setQwenMeta(null);
-    setQwenLatencyMs(null);
-    qwenLastRunRef.current = null;
+  function stopTts() {
+    stopSpeaking();
+    setIsSpeaking(false);
+  }
+
+  function abortMediaRequest() {
+    if (mediaAbortRef.current) {
+      mediaAbortRef.current.abort();
+      mediaAbortRef.current = null;
+    }
+    setMediaBusy(null);
+  }
+
+  function stopRecording(discard = false) {
+    discardRecordingRef.current = discard;
+    speechControllerRef.current?.stop();
+    speechControllerRef.current = null;
+    setLiveDictationActive(false);
+    if (recordingTimerRef.current !== null) {
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    setIsRecording(false);
+    setRecordingSec(0);
+    if (discard && liveTranscriptRef.current) {
+      liveTranscriptRef.current = "";
+      applyExtractedText(voiceBaseTextRef.current, false);
+    }
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state !== "inactive"
+    ) {
+      mediaRecorderRef.current.stop();
+    } else {
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+  }
+
+  function applyExtractedText(nextText: string, shouldFocus = true) {
+    const capped = nextText.slice(0, MAX_CHARS);
+    setText(capped);
+
+    let nextDirection = direction;
+    let nextLanguage = language;
+    if (autoDetect) {
+      const detection = detectDirection(capped);
+      if (detection.direction) {
+        nextDirection = detection.direction;
+        setDirection(detection.direction);
+      }
+      if (detection.language) {
+        nextLanguage = detection.language;
+        setLanguage(detection.language);
+      }
+    }
+
+    reconcileStatus({
+      task,
+      text: capped.trim(),
+      direction: nextDirection,
+      language: nextLanguage,
+      mode,
+      spokenTone,
+      politeEnding,
+    });
+    if (shouldFocus) {
+      textareaRef.current?.focus();
+    }
+  }
+
+  async function handleImageFile(file: File) {
+    if (isOffline || retryAfterSec > 0) {
+      return;
+    }
+    if (isRecording) {
+      stopRecording(true);
+    }
+    abortMediaRequest();
+    setMediaNotice(null);
+    setMediaBusy("image");
+
+    const controller = new AbortController();
+    mediaAbortRef.current = controller;
+
+    try {
+      const prepared = await prepareImageForOcr(file);
+      if (controller.signal.aborted || mediaAbortRef.current !== controller) {
+        return;
+      }
+
+      const response = await fetch("/api/extract-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: prepared.base64,
+          mimeType: prepared.mimeType,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        let message = `Could not read image (${response.status}).`;
+        let bodyRetryAfter: unknown;
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("application/json")) {
+          try {
+            const data = (await response.json()) as {
+              error?: unknown;
+              retryAfter?: unknown;
+            };
+            bodyRetryAfter = data.retryAfter;
+            if (typeof data.error === "string" && data.error.trim()) {
+              message = data.error;
+            }
+          } catch {
+            // Fall back to default message.
+          }
+        }
+        if (mediaAbortRef.current !== controller) {
+          return;
+        }
+        if (response.status === 429) {
+          startRetryCountdown(parseRetryAfterSeconds(response, bodyRetryAfter));
+          return;
+        }
+        setMediaNotice({ kind: "error", text: message });
+        return;
+      }
+
+      const data = (await response.json()) as {
+        text?: unknown;
+        truncated?: unknown;
+      };
+      if (mediaAbortRef.current !== controller) {
+        return;
+      }
+
+      const extracted = typeof data.text === "string" ? data.text.trim() : "";
+      if (!extracted) {
+        setMediaNotice({
+          kind: "info",
+          text: "No readable text found in that image.",
+        });
+        return;
+      }
+
+      applyExtractedText(extracted);
+      if (data.truncated === true) {
+        setMediaNotice({
+          kind: "info",
+          text: `Image text was trimmed to the ${MAX_CHARS.toLocaleString()}-character limit.`,
+        });
+      }
+    } catch (err) {
+      if (controller.signal.aborted || mediaAbortRef.current !== controller) {
+        return;
+      }
+      setMediaNotice({
+        kind: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Could not extract text from that image.",
+      });
+    } finally {
+      if (mediaAbortRef.current === controller) {
+        mediaAbortRef.current = null;
+        setMediaBusy(null);
+      }
+    }
+  }
+
+  function handleImageInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) {
+      void handleImageFile(file);
+    }
+  }
+
+  function handleSourcePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const items = event.clipboardData?.items;
+    if (!items) {
+      return;
+    }
+    for (const item of Array.from(items)) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          event.preventDefault();
+          void handleImageFile(file);
+          return;
+        }
+      }
+    }
+  }
+
+  function handleSourceDragOver(event: DragEvent<HTMLElement>) {
+    if (Array.from(event.dataTransfer.types).includes("Files")) {
+      event.preventDefault();
+      if (!isDraggingImage) {
+        setIsDraggingImage(true);
+      }
+    }
+  }
+
+  function handleSourceDragLeave(event: DragEvent<HTMLElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsDraggingImage(false);
+    }
+  }
+
+  function handleSourceDrop(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setIsDraggingImage(false);
+    const file = Array.from(event.dataTransfer.files).find((f) =>
+      f.type.startsWith("image/"),
+    );
+    if (file) {
+      void handleImageFile(file);
+    }
+  }
+
+  async function transcribeAudioBlob(
+    blob: Blob,
+    mimeType: string,
+    baseText: string,
+    hadLiveTranscript: boolean,
+  ) {
+    abortMediaRequest();
+    setVoiceBusyLabel(
+      hadLiveTranscript
+        ? "Polishing transcript with Gemini…"
+        : "Transcribing voice…",
+    );
+    setMediaBusy("voice");
+    setMediaNotice(null);
+
+    const controller = new AbortController();
+    mediaAbortRef.current = controller;
+
+    try {
+      const audible = await hasAudibleAudio(blob);
+      if (controller.signal.aborted || mediaAbortRef.current !== controller) {
+        return;
+      }
+      if (!audible) {
+        if (!hadLiveTranscript) {
+          setMediaNotice({
+            kind: "info",
+            text: "No speech detected — check that your microphone isn't muted and try again.",
+          });
+        }
+        return;
+      }
+
+      const audioBase64 = await blobToBase64(blob);
+      if (controller.signal.aborted || mediaAbortRef.current !== controller) {
+        return;
+      }
+
+      const response = await fetch("/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioBase64,
+          mimeType: mimeType || blob.type || "audio/webm",
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        let message = `Could not transcribe voice (${response.status}).`;
+        let bodyRetryAfter: unknown;
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("application/json")) {
+          try {
+            const data = (await response.json()) as {
+              error?: unknown;
+              retryAfter?: unknown;
+            };
+            bodyRetryAfter = data.retryAfter;
+            if (typeof data.error === "string" && data.error.trim()) {
+              message = data.error;
+            }
+          } catch {
+            // Fall back to default message.
+          }
+        }
+        if (mediaAbortRef.current !== controller) {
+          return;
+        }
+        if (response.status === 429) {
+          startRetryCountdown(parseRetryAfterSeconds(response, bodyRetryAfter));
+          return;
+        }
+        setMediaNotice({
+          kind: hadLiveTranscript ? "info" : "error",
+          text: hadLiveTranscript
+            ? "Kept live dictation (Gemini polish unavailable)."
+            : message,
+        });
+        return;
+      }
+
+      const data = (await response.json()) as {
+        text?: unknown;
+        truncated?: unknown;
+      };
+      if (mediaAbortRef.current !== controller) {
+        return;
+      }
+
+      const transcript = typeof data.text === "string" ? data.text.trim() : "";
+      if (!transcript) {
+        if (!hadLiveTranscript) {
+          setMediaNotice({
+            kind: "info",
+            text: "No speech detected in that recording.",
+          });
+        }
+        return;
+      }
+
+      const combined = baseText ? `${baseText} ${transcript}` : transcript;
+      applyExtractedText(combined);
+
+      if (data.truncated === true || combined.length > MAX_CHARS) {
+        setMediaNotice({
+          kind: "info",
+          text: `Transcript was trimmed to the ${MAX_CHARS.toLocaleString()}-character limit.`,
+        });
+      }
+    } catch (err) {
+      if (controller.signal.aborted || mediaAbortRef.current !== controller) {
+        return;
+      }
+      setMediaNotice({
+        kind: hadLiveTranscript ? "info" : "error",
+        text: hadLiveTranscript
+          ? "Kept live dictation (could not reach Gemini polish)."
+          : err instanceof Error
+            ? err.message
+            : "Could not transcribe that recording.",
+      });
+    } finally {
+      if (mediaAbortRef.current === controller) {
+        mediaAbortRef.current = null;
+        setMediaBusy(null);
+      }
+    }
+  }
+
+  async function handleToggleRecording() {
+    if (isRecording) {
+      stopRecording(false);
+      return;
+    }
+
+    if (isOffline || retryAfterSec > 0 || mediaBusy !== null) {
+      return;
+    }
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setMediaNotice({
+        kind: "error",
+        text: "Voice recording is not supported in this browser.",
+      });
+      return;
+    }
+
+    stopTts();
+    setMediaNotice(null);
+
+    const baseText = textRef.current.trim();
+    voiceBaseTextRef.current = baseText;
+    liveTranscriptRef.current = "";
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const mimeType = pickAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      discardRecordingRef.current = false;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        speechControllerRef.current?.stop();
+        speechControllerRef.current = null;
+        setLiveDictationActive(false);
+        stream.getTracks().forEach((track) => track.stop());
+        if (mediaStreamRef.current === stream) {
+          mediaStreamRef.current = null;
+        }
+        if (mediaRecorderRef.current === recorder) {
+          mediaRecorderRef.current = null;
+        }
+        if (recordingTimerRef.current !== null) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+        setIsRecording(false);
+        setRecordingSec(0);
+
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        const hadLiveTranscript = Boolean(liveTranscriptRef.current.trim());
+        if (discardRecordingRef.current || chunks.length === 0) {
+          return;
+        }
+
+        const resolvedMime =
+          recorder.mimeType || mimeType || chunks[0]?.type || "audio/webm";
+        const blob = new Blob(chunks, { type: resolvedMime });
+        if (blob.size < 256) {
+          if (!hadLiveTranscript) {
+            setMediaNotice({
+              kind: "info",
+              text: "Recording was too short. Hold for at least a second and try again.",
+            });
+          }
+          return;
+        }
+
+        void transcribeAudioBlob(blob, resolvedMime, baseText, hadLiveTranscript);
+      };
+
+      recorder.start(250);
+      setIsRecording(true);
+      setRecordingSec(0);
+
+      const liveController = startLiveSpeechRecognition(
+        sourceLang,
+        (liveTranscript) => {
+          liveTranscriptRef.current = liveTranscript;
+          const combined = baseText
+            ? `${baseText} ${liveTranscript}`
+            : liveTranscript;
+          applyExtractedText(combined, false);
+        },
+      );
+      speechControllerRef.current = liveController;
+      setLiveDictationActive(Boolean(liveController));
+
+      const startedAt = Date.now();
+      recordingTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        setRecordingSec(elapsed);
+        if (elapsed >= MAX_RECORDING_SEC) {
+          stopRecording(false);
+        }
+      }, 250);
+    } catch {
+      setMediaNotice({
+        kind: "error",
+        text: "Microphone access was denied. Allow mic permission in your browser and try again.",
+      });
+    }
+  }
+
+  function handleToggleListen() {
+    if (isSpeaking) {
+      stopTts();
+      return;
+    }
+    if (!output.trim() || !ttsAvailable) {
+      return;
+    }
+    const started = speakText(output, targetLang, {
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false),
+    });
+    if (started) {
+      setIsSpeaking(true);
+    }
   }
 
   function reconcileStatus(next: RunSnapshot) {
-    const wasPrimaryStreaming = Boolean(abortControllerRef.current);
-    const wasQwenStreaming = Boolean(qwenAbortRef.current);
-
-    if (wasPrimaryStreaming || wasQwenStreaming) {
-      if (wasPrimaryStreaming) {
-        abortPrimaryStream();
-        setStatus(output.length > 0 ? "stopped" : "idle");
-      }
-      if (wasQwenStreaming) {
-        abortQwenStream();
-        setQwenStatus(qwenOutput.length > 0 ? "stopped" : "idle");
-      }
+    if (abortControllerRef.current) {
+      abortPrimaryStream();
+      setStatus(output.length > 0 ? "stopped" : "idle");
       return;
     }
 
@@ -639,16 +1175,44 @@ export function TranslatorConsole() {
     ) {
       setStatus(snapshotsEqual(lastRunRef.current, next) ? "done" : "stale");
     }
+  }
 
-    if (
-      qwenOutput.length > 0 &&
-      qwenLastRunRef.current &&
-      (qwenStatus === "done" || qwenStatus === "stale")
-    ) {
-      setQwenStatus(
-        snapshotsEqual(qwenLastRunRef.current, next) ? "done" : "stale",
-      );
+  function handleTaskChange(nextTask: AppTask) {
+    if (nextTask === task) {
+      return;
     }
+    abortPrimaryStream();
+    stopTts();
+    clearCopyTimer();
+    resetNotesState();
+    setActiveHistoryId(null);
+
+    let nextDirection = direction;
+    let nextLanguage = language;
+
+    if (autoDetect && text.trim()) {
+      const detection = detectDirection(text);
+      if (detection.direction) {
+        nextDirection = detection.direction;
+      }
+      if (detection.language) {
+        nextLanguage = detection.language;
+      }
+    } else if (nextTask === "grammar") {
+      nextLanguage = direction === "th-to-en" ? "th" : "en";
+    } else {
+      nextDirection = language === "th" ? "th-to-en" : "en-to-th";
+    }
+
+    setTask(nextTask);
+    setDirection(nextDirection);
+    setLanguage(nextLanguage);
+    setOutput("");
+    setError(null);
+    setMeta(null);
+    setLatencyMs(null);
+    lastRunRef.current = null;
+    setStatus("idle");
   }
 
   function handleTextChange(event: ChangeEvent<HTMLTextAreaElement>) {
@@ -656,17 +1220,24 @@ export function TranslatorConsole() {
     setText(nextText);
 
     let nextDirection = direction;
+    let nextLanguage = language;
     if (autoDetect) {
       const detection = detectDirection(nextText);
       if (detection.direction) {
         nextDirection = detection.direction;
         setDirection(detection.direction);
       }
+      if (detection.language) {
+        nextLanguage = detection.language;
+        setLanguage(detection.language);
+      }
     }
 
     reconcileStatus({
+      task,
       text: nextText.trim(),
       direction: nextDirection,
+      language: nextLanguage,
       mode,
       spokenTone,
       politeEnding,
@@ -675,16 +1246,17 @@ export function TranslatorConsole() {
 
   function handleSampleSelect(sample: SamplePrompt) {
     abortPrimaryStream();
-    abortQwenStream();
     abortNotesRequest();
     clearCopyTimer();
-    clearQwenCopyTimer();
 
     const detection = detectDirection(sample.text);
     const nextDirection = detection.direction ?? direction;
+    const nextLanguage = detection.language ?? language;
     const nextSnapshot: RunSnapshot = {
+      task,
       text: sample.text.trim(),
       direction: nextDirection,
+      language: nextLanguage,
       mode,
       spokenTone,
       politeEnding,
@@ -693,8 +1265,8 @@ export function TranslatorConsole() {
     setText(sample.text);
     setAutoDetect(true);
     setDirection(nextDirection);
+    setLanguage(nextLanguage);
     setError(null);
-    setQwenError(null);
 
     if (
       output.length > 0 &&
@@ -710,22 +1282,6 @@ export function TranslatorConsole() {
       );
     }
 
-    if (
-      qwenOutput.length > 0 &&
-      qwenLastRunRef.current &&
-      (qwenStatus === "done" || qwenStatus === "stale")
-    ) {
-      setQwenStatus(
-        snapshotsEqual(qwenLastRunRef.current, nextSnapshot) ? "done" : "stale",
-      );
-    } else if (qwenStatus === "streaming" || qwenStatus === "error") {
-      setQwenStatus(
-        qwenOutput.length > 0 && qwenStatus === "streaming"
-          ? "stopped"
-          : "idle",
-      );
-    }
-
     textareaRef.current?.focus();
   }
 
@@ -735,8 +1291,10 @@ export function TranslatorConsole() {
     }
     setMode(nextMode);
     reconcileStatus({
+      task,
       text: text.trim(),
       direction,
+      language,
       mode: nextMode,
       spokenTone,
       politeEnding,
@@ -749,8 +1307,10 @@ export function TranslatorConsole() {
     }
     setSpokenTone(nextTone);
     reconcileStatus({
+      task,
       text: text.trim(),
       direction,
+      language,
       mode,
       spokenTone: nextTone,
       politeEnding,
@@ -763,24 +1323,47 @@ export function TranslatorConsole() {
     }
     setPoliteEnding(nextEnding);
     reconcileStatus({
+      task,
       text: text.trim(),
       direction,
+      language,
       mode,
       spokenTone,
       politeEnding: nextEnding,
     });
   }
 
+  function handleToggleGrammarLanguage() {
+    const nextLanguage: Language = language === "en" ? "th" : "en";
+    const nextDirection: Direction =
+      nextLanguage === "th" ? "th-to-en" : "en-to-th";
+    setLanguage(nextLanguage);
+    setDirection(nextDirection);
+    setAutoDetect(false);
+    reconcileStatus({
+      task,
+      text: text.trim(),
+      direction: nextDirection,
+      language: nextLanguage,
+      mode,
+      spokenTone,
+      politeEnding,
+    });
+  }
+
   function handleSwap() {
     abortPrimaryStream();
+    stopTts();
     clearCopyTimer();
     resetNotesState();
-    resetQwenState();
     setActiveHistoryId(null);
 
     const nextDirection: Direction =
       direction === "th-to-en" ? "en-to-th" : "th-to-en";
+    const nextLanguage: Language =
+      nextDirection === "th-to-en" ? "th" : "en";
     setDirection(nextDirection);
+    setLanguage(nextLanguage);
     setAutoDetect(false);
 
     if (output.trim().length > 0) {
@@ -801,17 +1384,22 @@ export function TranslatorConsole() {
 
   function handleEnableAutoDetect() {
     abortPrimaryStream();
-    abortQwenStream();
     setAutoDetect(true);
     const detection = detectDirection(text);
     const nextDirection = detection.direction ?? direction;
+    const nextLanguage = detection.language ?? language;
     if (detection.direction) {
       setDirection(detection.direction);
     }
+    if (detection.language) {
+      setLanguage(detection.language);
+    }
 
     const nextSnapshot: RunSnapshot = {
+      task,
       text: text.trim(),
       direction: nextDirection,
+      language: nextLanguage,
       mode,
       spokenTone,
       politeEnding,
@@ -828,25 +1416,18 @@ export function TranslatorConsole() {
     } else if (status === "streaming") {
       setStatus(output.length > 0 ? "stopped" : "idle");
     }
-
-    if (
-      qwenOutput.length > 0 &&
-      qwenLastRunRef.current &&
-      (qwenStatus === "done" || qwenStatus === "stale")
-    ) {
-      setQwenStatus(
-        snapshotsEqual(qwenLastRunRef.current, nextSnapshot) ? "done" : "stale",
-      );
-    } else if (qwenStatus === "streaming") {
-      setQwenStatus(qwenOutput.length > 0 ? "stopped" : "idle");
-    }
   }
 
   function handleClear() {
     abortPrimaryStream();
+    abortMediaRequest();
+    if (isRecording) {
+      stopRecording(true);
+    }
+    stopTts();
     clearCopyTimer();
     resetNotesState();
-    resetQwenState();
+    setMediaNotice(null);
     setActiveHistoryId(null);
     setText("");
     setOutput("");
@@ -860,43 +1441,29 @@ export function TranslatorConsole() {
   }
 
   function handleStop() {
-    const hadPrimary = Boolean(abortControllerRef.current);
-    const hadQwen = Boolean(qwenAbortRef.current);
-    if (!hadPrimary && !hadQwen) {
+    if (!abortControllerRef.current) {
       return;
     }
-    if (hadPrimary) {
-      abortPrimaryStream();
-      setStatus(output.length > 0 ? "stopped" : "idle");
-    }
-    if (hadQwen) {
-      abortQwenStream();
-      setQwenStatus(qwenOutput.length > 0 ? "stopped" : "idle");
-    }
-  }
-
-  function handleToggleCompare() {
-    setCompareMode((prev) => {
-      const next = !prev;
-      if (!next && qwenAbortRef.current) {
-        abortQwenStream();
-        setQwenStatus(qwenOutput.length > 0 ? "stopped" : "idle");
-      }
-      return next;
-    });
+    abortPrimaryStream();
+    setStatus(output.length > 0 ? "stopped" : "idle");
   }
 
   function handleSelectHistoryEntry(entry: HistoryEntry) {
     abortPrimaryStream();
+    stopTts();
     clearCopyTimer();
     resetNotesState();
-    resetQwenState();
 
+    const restoredTask: AppTask = entry.task ?? "translate";
+    const restoredLanguage: Language =
+      entry.language ?? (entry.direction === "th-to-en" ? "th" : "en");
     const restoredTone: SpokenTone = entry.spokenTone ?? "polite";
     const restoredEnding: PoliteEnding = entry.politeEnding ?? "neutral";
 
+    setTask(restoredTask);
     setText(entry.text);
     setDirection(entry.direction);
+    setLanguage(restoredLanguage);
     setMode(entry.mode);
     setSpokenTone(restoredTone);
     setPoliteEnding(restoredEnding);
@@ -909,8 +1476,10 @@ export function TranslatorConsole() {
     setActiveHistoryId(entry.id);
 
     lastRunRef.current = {
+      task: restoredTask,
       text: entry.text.trim(),
       direction: entry.direction,
+      language: restoredLanguage,
       mode: entry.mode,
       spokenTone: restoredTone,
       politeEnding: restoredEnding,
@@ -950,25 +1519,6 @@ export function TranslatorConsole() {
     }
   }
 
-  async function handleCopyQwen() {
-    if (!qwenOutput || !navigator.clipboard) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(qwenOutput);
-      if (qwenCopyTimerRef.current !== null) {
-        window.clearTimeout(qwenCopyTimerRef.current);
-      }
-      setQwenCopied(true);
-      qwenCopyTimerRef.current = window.setTimeout(() => {
-        setQwenCopied(false);
-        qwenCopyTimerRef.current = null;
-      }, COPY_RESET_MS);
-    } catch {
-      setQwenCopied(false);
-    }
-  }
-
   function handleUseAlternative(alternative: string) {
     clearCopyTimer();
     setOutput(alternative);
@@ -986,27 +1536,39 @@ export function TranslatorConsole() {
     notesAbortRef.current = controller;
 
     const payload: {
+      task: AppTask;
       sourceText: string;
       translation: string;
-      direction: Direction;
+      direction?: Direction;
+      language?: Language;
       mode: RegisterMode;
       spokenTone?: SpokenTone;
       politeEnding?: PoliteEnding;
     } = {
+      task: snapshot.task,
       sourceText: snapshot.text,
       translation: output,
-      direction: snapshot.direction,
       mode: snapshot.mode,
     };
 
-    if (snapshot.mode === "spoken") {
-      payload.spokenTone = snapshot.spokenTone;
-      if (
-        snapshot.spokenTone === "polite" &&
-        snapshot.direction === "en-to-th"
-      ) {
-        payload.politeEnding = snapshot.politeEnding;
-      }
+    if (snapshot.task === "translate") {
+      payload.direction = snapshot.direction;
+    } else {
+      payload.language = snapshot.language;
+    }
+
+    const snapshotTargetIsThai =
+      snapshot.task === "translate"
+        ? snapshot.direction === "en-to-th"
+        : snapshot.language === "th";
+
+    payload.spokenTone = snapshot.spokenTone;
+    if (
+      snapshot.mode === "spoken" &&
+      snapshot.spokenTone === "polite" &&
+      snapshotTargetIsThai
+    ) {
+      payload.politeEnding = snapshot.politeEnding;
     }
 
     setNotesLoading(true);
@@ -1092,50 +1654,50 @@ export function TranslatorConsole() {
     }
   }
 
-  async function handleTranslate() {
+  async function handleRun() {
     const trimmed = text.trim();
     if (!trimmed || isOffline || retryAfterSec > 0) {
       return;
     }
 
     abortPrimaryStream();
-    abortQwenStream();
+    stopTts();
     clearCopyTimer();
-    clearQwenCopyTimer();
     resetNotesState();
     setActiveHistoryId(null);
 
     const snapshot: RunSnapshot = {
+      task,
       text: trimmed,
       direction,
+      language,
       mode,
       spokenTone,
       politeEnding,
     };
 
-    const basePayload: {
-      text: string;
-      direction: Direction;
-      mode: RegisterMode;
-      spokenTone?: SpokenTone;
-      politeEnding?: PoliteEnding;
-      stream: true;
-    } = {
-      text: trimmed,
-      direction,
-      mode,
-      stream: true,
-    };
+    const currentTargetIsThai =
+      task === "translate" ? direction === "en-to-th" : language === "th";
 
-    if (mode === "spoken") {
-      basePayload.spokenTone = spokenTone;
-      if (spokenTone === "polite" && direction === "en-to-th") {
-        basePayload.politeEnding = politeEnding;
-      }
+    const payload: Record<string, unknown> =
+      task === "translate"
+        ? {
+            text: trimmed,
+            direction,
+            mode,
+            stream: true,
+          }
+        : {
+            text: trimmed,
+            language,
+            mode,
+            stream: true,
+          };
+
+    payload.spokenTone = spokenTone;
+    if (mode === "spoken" && spokenTone === "polite" && currentTargetIsThai) {
+      payload.politeEnding = politeEnding;
     }
-
-    const qwenProviderInfo = providers?.find((p) => p.id === "qwen");
-    const shouldRunQwen = compareMode && qwenProviderInfo?.configured === true;
 
     const primaryController = new AbortController();
     abortControllerRef.current = primaryController;
@@ -1146,129 +1708,114 @@ export function TranslatorConsole() {
     setLatencyMs(null);
     setStatus("streaming");
 
-    const tasks: Promise<void>[] = [
-      runTranslationStream({
-        controller: primaryController,
-        payload: compareMode
-          ? { ...basePayload, provider: "gemini" }
-          : basePayload,
-        isCurrent: () => abortControllerRef.current === primaryController,
-        onMeta: (nextMeta) => setMeta(nextMeta),
-        onDelta: (accumulated) => setOutput(accumulated),
-        onDone: ({ translation, meta: doneMeta, latencyMs: doneLatency }) => {
-          if (doneLatency !== null) {
-            setLatencyMs(doneLatency);
-          }
-          lastRunRef.current = snapshot;
-          setStatus("done");
-
-          if (translation.trim().length > 0) {
-            const historyEntry: Omit<HistoryEntry, "id" | "createdAt"> = {
-              text: snapshot.text,
-              translation,
-              direction: snapshot.direction,
-              mode: snapshot.mode,
-              provider: doneMeta?.provider ?? "gemini",
-              model: doneMeta?.model ?? geminiModel,
-            };
-            if (snapshot.mode === "spoken") {
-              historyEntry.spokenTone = snapshot.spokenTone;
-              if (
-                snapshot.spokenTone === "polite" &&
-                snapshot.direction === "en-to-th"
-              ) {
-                historyEntry.politeEnding = snapshot.politeEnding;
-              }
-            }
-            const updated = saveHistoryEntry(historyEntry);
-            setHistory(updated);
-            setActiveHistoryId(updated[0]?.id ?? null);
-          }
-        },
-        onError: (message) => {
-          setError(message);
-          setStatus("error");
-        },
-        onRateLimit: (seconds) => {
-          startRetryCountdown(seconds);
-          setError(null);
-          setStatus("error");
-        },
-      }).finally(() => {
-        if (abortControllerRef.current === primaryController) {
-          abortControllerRef.current = null;
+    await runTextStream({
+      endpoint: task === "translate" ? "/api/translate" : "/api/grammar",
+      controller: primaryController,
+      payload,
+      isCurrent: () => abortControllerRef.current === primaryController,
+      onMeta: (nextMeta) => setMeta(nextMeta),
+      onDelta: (accumulated) => setOutput(accumulated),
+      onDone: ({ output: finalOutput, meta: doneMeta, latencyMs: doneLatency }) => {
+        if (doneLatency !== null) {
+          setLatencyMs(doneLatency);
         }
-      }),
-    ];
+        lastRunRef.current = snapshot;
+        setStatus("done");
 
-    if (shouldRunQwen) {
-      const qwenController = new AbortController();
-      qwenAbortRef.current = qwenController;
-
-      setQwenError(null);
-      setQwenOutput("");
-      setQwenMeta(null);
-      setQwenLatencyMs(null);
-      setQwenStatus("streaming");
-
-      tasks.push(
-        runTranslationStream({
-          controller: qwenController,
-          payload: { ...basePayload, provider: "qwen" },
-          isCurrent: () => qwenAbortRef.current === qwenController,
-          onMeta: (nextMeta) => setQwenMeta(nextMeta),
-          onDelta: (accumulated) => setQwenOutput(accumulated),
-          onDone: ({ latencyMs: doneLatency }) => {
-            if (doneLatency !== null) {
-              setQwenLatencyMs(doneLatency);
+        if (finalOutput.trim().length > 0) {
+          const historyEntry: Omit<HistoryEntry, "id" | "createdAt"> = {
+            task: snapshot.task,
+            text: snapshot.text,
+            translation: finalOutput,
+            direction: snapshot.direction,
+            ...(snapshot.task === "grammar"
+              ? { language: snapshot.language }
+              : {}),
+            mode: snapshot.mode,
+            provider: doneMeta?.provider ?? "gemini",
+            model: doneMeta?.model ?? defaultModel,
+          };
+          historyEntry.spokenTone = snapshot.spokenTone;
+          if (snapshot.mode === "spoken") {
+            const snapshotTargetIsThai =
+              snapshot.task === "translate"
+                ? snapshot.direction === "en-to-th"
+                : snapshot.language === "th";
+            if (snapshot.spokenTone === "polite" && snapshotTargetIsThai) {
+              historyEntry.politeEnding = snapshot.politeEnding;
             }
-            qwenLastRunRef.current = snapshot;
-            setQwenStatus("done");
-          },
-          onError: (message) => {
-            setQwenError(message);
-            setQwenStatus("error");
-          },
-          onRateLimit: (seconds) => {
-            startRetryCountdown(seconds);
-            setQwenError(null);
-            setQwenStatus("error");
-          },
-        }).finally(() => {
-          if (qwenAbortRef.current === qwenController) {
-            qwenAbortRef.current = null;
           }
-        }),
-      );
-    }
-
-    await Promise.all(tasks);
+          const updated = saveHistoryEntry(historyEntry);
+          setHistory(updated);
+          setActiveHistoryId(updated[0]?.id ?? null);
+        }
+      },
+      onError: (message) => {
+        setError(message);
+        setStatus("error");
+      },
+      onRateLimit: (seconds) => {
+        startRetryCountdown(seconds);
+        setError(null);
+        setStatus("error");
+      },
+    }).finally(() => {
+      if (abortControllerRef.current === primaryController) {
+        abortControllerRef.current = null;
+      }
+    });
   }
 
-  const geminiInfo = providers?.find((p) => p.id === "gemini");
-  const qwenInfo = providers?.find((p) => p.id === "qwen");
-  const geminiLabel = geminiInfo?.label ?? "Gemini";
-  const geminiModel = meta?.model ?? geminiInfo?.model ?? "gemini-3.5-flash-lite";
-  const qwenLabel = qwenInfo?.label ?? "Qwen";
-  const qwenModel = qwenMeta?.model ?? qwenInfo?.model ?? "qwen-flash";
-  const qwenConfigured = qwenInfo?.configured === true;
+  const geminiModel = meta?.model ?? defaultModel;
 
-  const sourceLangLabel = direction === "th-to-en" ? "Thai" : "English";
-  const targetLangLabel = direction === "en-to-th" ? "Thai" : "English";
+  const sourceLang: Language =
+    task === "translate"
+      ? direction === "th-to-en"
+        ? "th"
+        : "en"
+      : language;
+  const targetLang: Language =
+    task === "translate"
+      ? direction === "en-to-th"
+        ? "th"
+        : "en"
+      : language;
+  const sourceLangLabel = sourceLang === "th" ? "Thai" : "English";
+  const targetLangLabel =
+    task === "translate"
+      ? targetLang === "th"
+        ? "Thai"
+        : "English"
+      : targetLang === "th"
+        ? "Corrected Thai"
+        : "Corrected English";
+  const samplePrompts =
+    task === "translate" ? TRANSLATE_SAMPLE_PROMPTS : GRAMMAR_SAMPLE_PROMPTS;
+  const notesLabel = task === "translate" ? "Phrasing notes" : "Change notes";
+  const notesEmptyMessage =
+    task === "translate"
+      ? "No notable phrasing adjustments for this translation."
+      : "No grammar issues found — your text already reads naturally.";
   const isNearLimit = text.length >= NEAR_LIMIT_CHARS;
   const showEndingControl =
-    mode === "spoken" && spokenTone === "polite" && direction === "en-to-th";
-  const isAnyStreaming = status === "streaming" || qwenStatus === "streaming";
+    mode === "spoken" && spokenTone === "polite" && targetLang === "th";
+  const isStreaming = status === "streaming";
   const showNotesShelf =
     output.length > 0 && (status === "done" || status === "stale");
   const translateDisabled =
-    !text.trim() || isAnyStreaming || isOffline || retryAfterSec > 0;
+    !text.trim() ||
+    isStreaming ||
+    isRecording ||
+    mediaBusy !== null ||
+    isOffline ||
+    retryAfterSec > 0;
+  const mediaInputDisabled = isOffline || retryAfterSec > 0 || mediaBusy !== null;
   const notesDisabled = isOffline || retryAfterSec > 0;
 
   useEffect(() => {
     translateActionRef.current = {
       disabled: translateDisabled,
-      run: () => void handleTranslate(),
+      run: () => void handleRun(),
     };
   });
 
@@ -1293,6 +1840,38 @@ export function TranslatorConsole() {
           />
 
           <div className="order-3 flex w-full flex-wrap items-center gap-2 border-t border-[var(--hairline)] pt-2 sm:order-2 sm:min-w-0 sm:flex-1 sm:gap-2.5 sm:border-t-0 sm:pt-0 sm:pr-3">
+            <div
+              role="group"
+              aria-label="Task mode"
+              className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
+            >
+              {(
+                [
+                  ["translate", "Translate"],
+                  ["grammar", "Grammar"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={task === value}
+                  onClick={() => handleTaskChange(value)}
+                  className={`whitespace-nowrap rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                    task === value
+                      ? "bg-[var(--accent)] text-white"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <span
+              className="hidden h-5 w-px bg-[var(--hairline)] sm:block"
+              aria-hidden="true"
+            />
+
             <div
               role="group"
               aria-label="Register mode"
@@ -1344,40 +1923,36 @@ export function TranslatorConsole() {
               </button>
             </div>
 
-            {mode === "spoken" && (
-              <>
-                <span
-                  className="hidden h-5 w-px bg-[var(--hairline)] sm:block"
-                  aria-hidden="true"
-                />
-                <div
-                  role="group"
-                  aria-label="Spoken tone"
-                  className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
+            <span
+              className="hidden h-5 w-px bg-[var(--hairline)] sm:block"
+              aria-hidden="true"
+            />
+            <div
+              role="group"
+              aria-label="Tone"
+              className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
+            >
+              {(
+                [
+                  ["polite", "Polite"],
+                  ["casual", "Casual"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={spokenTone === value}
+                  onClick={() => handleToneChange(value)}
+                  className={`whitespace-nowrap rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                    spokenTone === value
+                      ? "bg-[var(--accent)] text-white"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                  }`}
                 >
-                  {(
-                    [
-                      ["polite", "Polite"],
-                      ["casual", "Casual"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={spokenTone === value}
-                      onClick={() => handleToneChange(value)}
-                      className={`whitespace-nowrap rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors ${
-                        spokenTone === value
-                          ? "bg-[var(--accent)] text-white"
-                          : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+                  {label}
+                </button>
+              ))}
+            </div>
 
             {showEndingControl && (
               <>
@@ -1436,22 +2011,9 @@ export function TranslatorConsole() {
           <div className="order-2 ml-auto flex shrink-0 items-stretch border-l border-[var(--hairline)] sm:order-3 lg:self-stretch">
             <button
               type="button"
-              aria-pressed={compareMode}
-              onClick={handleToggleCompare}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-offset-[-2px] lg:h-12 lg:px-3.5 lg:py-0 ${
-                compareMode
-                  ? "bg-[var(--accent-tint)] text-[var(--accent)]"
-                  : "bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <ColumnsIcon className="h-3.5 w-3.5" />
-              <span>Compare</span>
-            </button>
-            <button
-              type="button"
               aria-pressed={historyOpen}
               onClick={() => setHistoryOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap border-l border-r border-[var(--hairline)] px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-offset-[-2px] lg:h-12 lg:border-r-0 lg:px-3.5 lg:py-0 ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap border-r border-[var(--hairline)] px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-offset-[-2px] lg:h-12 lg:border-r-0 lg:px-3.5 lg:py-0 ${
                 historyOpen
                   ? "bg-[var(--accent-tint)] text-[var(--accent)]"
                   : "bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
@@ -1508,8 +2070,25 @@ export function TranslatorConsole() {
             {/* Source pane */}
             <section
               aria-label="Source text pane"
-              className="group relative flex min-w-0 flex-col border-b border-[var(--hairline)] bg-[var(--bg-surface)] lg:border-r lg:border-b-0"
+              onDragOver={handleSourceDragOver}
+              onDragLeave={handleSourceDragLeave}
+              onDrop={handleSourceDrop}
+              className={`group relative flex min-w-0 flex-col border-b border-[var(--hairline)] transition-colors lg:border-r lg:border-b-0 ${
+                isDraggingImage
+                  ? "bg-[var(--accent-tint)]/30"
+                  : "bg-[var(--bg-surface)]"
+              }`}
             >
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handleImageInputChange}
+                className="sr-only"
+                aria-hidden="true"
+                tabIndex={-1}
+              />
+
               <div className="relative flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg-surface)] px-4 transition-colors group-focus-within:border-b-[var(--accent)] lg:pl-5 lg:pr-7">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-primary)]">
@@ -1532,7 +2111,51 @@ export function TranslatorConsole() {
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={mediaInputDisabled || isRecording}
+                    aria-label="Extract text from image"
+                    title="Upload image (or paste screenshot with Ctrl+V)"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Image</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!isRecording && mediaInputDisabled}
+                    aria-pressed={isRecording}
+                    aria-label={
+                      isRecording ? "Stop voice recording" : "Dictate with microphone"
+                    }
+                    title={
+                      isRecording
+                        ? "Stop recording and transcribe"
+                        : "Speak Thai or English (max 60s)"
+                    }
+                    onClick={() => void handleToggleRecording()}
+                    className={`inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)] ${
+                      isRecording
+                        ? "border border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
+                        : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {isRecording ? (
+                      <>
+                        <StopIcon className="h-3.5 w-3.5" />
+                        <span className="font-mono tabular-nums">
+                          {formatDuration(recordingSec)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <MicIcon className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Voice</span>
+                      </>
+                    )}
+                  </button>
                   {text.length > 0 && (
                     <button
                       type="button"
@@ -1540,19 +2163,40 @@ export function TranslatorConsole() {
                       className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
                     >
                       <ClearIcon className="h-3.5 w-3.5" />
-                      <span>Clear</span>
+                      <span className="hidden sm:inline">Clear</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    aria-label="Swap languages"
-                    title="Swap languages"
-                    onClick={handleSwap}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] lg:absolute lg:top-1/2 lg:right-0 lg:z-10 lg:w-7 lg:translate-x-1/2 lg:-translate-y-1/2 lg:justify-center lg:rounded-[4px] lg:px-0"
-                  >
-                    <SwapIcon className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline lg:hidden">Swap</span>
-                  </button>
+                  {task === "translate" ? (
+                    <button
+                      type="button"
+                      aria-label="Swap languages"
+                      title="Swap languages"
+                      onClick={handleSwap}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] lg:absolute lg:top-1/2 lg:right-0 lg:z-10 lg:w-7 lg:translate-x-1/2 lg:-translate-y-1/2 lg:justify-center lg:rounded-[4px] lg:px-0"
+                    >
+                      <SwapIcon className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline lg:hidden">Swap</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={
+                        language === "en"
+                          ? "Switch language to Thai"
+                          : "Switch language to English"
+                      }
+                      title={
+                        language === "en"
+                          ? "Switch language to Thai"
+                          : "Switch language to English"
+                      }
+                      onClick={handleToggleGrammarLanguage}
+                      className="inline-flex h-7 items-center gap-1 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)]"
+                    >
+                      <SwapIcon className="h-3.5 w-3.5" />
+                      <span>{language === "en" ? "Thai" : "English"}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1560,25 +2204,105 @@ export function TranslatorConsole() {
                 ref={textareaRef}
                 id="source-text"
                 aria-label="Source text"
-                lang={direction === "th-to-en" ? "th" : "en"}
+                lang={sourceLang}
                 maxLength={MAX_CHARS}
                 spellCheck={false}
                 value={text}
                 onChange={handleTextChange}
+                onPaste={handleSourcePaste}
                 placeholder={
-                  direction === "th-to-en"
-                    ? "Type or paste Thai text…"
-                    : "Type or paste English text…"
+                  task === "translate"
+                    ? sourceLang === "th"
+                      ? "Type or paste Thai text or a screenshot, or use Voice…"
+                      : "Type or paste English text or a screenshot, or use Voice…"
+                    : sourceLang === "th"
+                      ? "Type or paste Thai text or a screenshot to check grammar…"
+                      : "Type or paste English text or a screenshot to check grammar…"
                 }
                 className="min-h-[220px] w-full flex-1 resize-none bg-transparent px-4 py-4 text-[17px] leading-[1.78] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none lg:min-h-[340px] lg:px-5"
               />
+
+              {isRecording && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center justify-between gap-2 border-t border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-4 py-2 text-xs text-[var(--danger)] lg:px-5"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 animate-pulse rounded-full bg-[var(--danger)]"
+                      aria-hidden="true"
+                    />
+                    <span className="tabular-nums">
+                      {liveDictationActive
+                        ? `Live dictation (${formatDuration(recordingSec)} / 1:00) — click Stop to polish`
+                        : `Listening (${formatDuration(recordingSec)} / 1:00) — click Stop to transcribe`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => stopRecording(true)}
+                    className="shrink-0 rounded-[3px] border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+
+              {mediaBusy !== null && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center justify-between gap-2 border-t border-[var(--accent-tint-border)] bg-[var(--accent-tint)]/60 px-4 py-2 text-xs text-[var(--accent)] lg:px-5"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="stream-dash-line inline-block h-[2px] w-5"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {mediaBusy === "image"
+                        ? "Extracting text from image…"
+                        : voiceBusyLabel}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={abortMediaRequest}
+                    className="shrink-0 rounded-[3px] border border-[var(--accent-tint-border)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent-tint)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+
+              {mediaNotice && !isRecording && mediaBusy === null && (
+                <div
+                  role={mediaNotice.kind === "error" ? "alert" : "status"}
+                  className={`flex items-center justify-between gap-2 border-t px-4 py-2 text-xs lg:px-5 ${
+                    mediaNotice.kind === "error"
+                      ? "border-[var(--danger-border)] bg-[var(--danger-bg)]/60 text-[var(--danger)]"
+                      : "border-[var(--hairline)] bg-[var(--bg-frame)]/60 text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  <span className="min-w-0 break-words">{mediaNotice.text}</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss notice"
+                    onClick={() => setMediaNotice(null)}
+                    className="shrink-0 rounded-[3px] p-0.5 transition-colors hover:bg-[var(--bg-surface)]"
+                  >
+                    <ClearIcon className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
               {text.trim() === "" && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pb-3 lg:px-5">
                   <span className="text-[11px] text-[var(--ink-muted)]">
                     Try:
                   </span>
-                  {SAMPLE_PROMPTS.map((sample) => (
+                  {samplePrompts.map((sample) => (
                     <button
                       key={sample.id}
                       type="button"
@@ -1609,14 +2333,20 @@ export function TranslatorConsole() {
                   <kbd className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] leading-none text-[var(--ink-secondary)]">
                     Enter
                   </kbd>
-                  <span>to translate</span>
+                  <span>
+                    {task === "translate" ? "to translate" : "to check"}
+                  </span>
                 </span>
               </div>
             </section>
 
             {/* Target pane */}
             <section
-              aria-label="Translation output pane"
+              aria-label={
+                task === "translate"
+                  ? "Translation output pane"
+                  : "Corrected text pane"
+              }
               className="flex min-w-0 flex-col bg-[var(--bg-surface)]"
             >
               <div className="relative flex h-11 shrink-0 items-center justify-between gap-2 px-4 lg:pl-7 lg:pr-5">
@@ -1628,239 +2358,88 @@ export function TranslatorConsole() {
                     className="h-3.5 w-px bg-[var(--hairline)]"
                     aria-hidden="true"
                   />
-                  {compareMode ? (
-                    <span className="text-[11px] leading-none text-[var(--ink-secondary)]">
-                      Gemini vs Qwen
-                    </span>
-                  ) : (
-                    <StatusIndicator status={status} />
-                  )}
+                  <StatusIndicator
+                    status={status}
+                    doneLabel={task === "translate" ? "Translated" : "Corrected"}
+                  />
                 </div>
 
-                {!compareMode && (
+                <div className="flex shrink-0 items-center gap-1">
+                  {ttsAvailable && (
+                    <button
+                      type="button"
+                      disabled={!output || isStreaming}
+                      aria-pressed={isSpeaking}
+                      aria-label={
+                        isSpeaking ? "Stop reading aloud" : "Listen to output"
+                      }
+                      title={
+                        isSpeaking ? "Stop reading aloud" : "Read output aloud"
+                      }
+                      onClick={handleToggleListen}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
+                        isSpeaking
+                          ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                          : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {isSpeaking ? (
+                        <StopIcon className="h-3.5 w-3.5" />
+                      ) : (
+                        <VolumeIcon className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isSpeaking ? "Stop" : "Listen"}</span>
+                    </button>
+                  )}
                   <CopyButton
                     copied={copied}
                     disabled={!output}
-                    label={copied ? "Copied translation" : "Copy translation"}
+                    label={
+                      copied
+                        ? "Copied output"
+                        : task === "translate"
+                          ? "Copy translation"
+                          : "Copy corrected text"
+                    }
                     onClick={() => void handleCopyPrimary()}
                   />
-                )}
+                </div>
 
-                <HeaderHairline status={compareMode ? "idle" : status} />
+                <HeaderHairline status={status} />
               </div>
 
-              {compareMode ? (
-                <div className="flex flex-1 flex-col divide-y divide-[var(--hairline)]">
-                  {/* Primary track: Gemini */}
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="relative flex h-9 shrink-0 items-center justify-between gap-2 bg-[var(--bg-frame)]/50 px-4 lg:px-5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="text-xs font-semibold text-[var(--ink-primary)]">
-                          {geminiLabel}
-                        </span>
-                        <span className="hidden truncate font-mono text-[11px] text-[var(--ink-muted)] sm:inline">
-                          {geminiModel}
-                        </span>
-                        <span
-                          className="h-3 w-px bg-[var(--hairline)]"
-                          aria-hidden="true"
-                        />
-                        <StatusIndicator status={status} />
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {latencyMs !== null && (
-                          <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
-                            {latencyMs.toLocaleString()} ms
-                          </span>
-                        )}
-                        <CopyButton
-                          copied={copied}
-                          disabled={!output}
-                          label={
-                            copied
-                              ? `Copied ${geminiLabel} translation`
-                              : `Copy ${geminiLabel} translation`
-                          }
-                          onClick={() => void handleCopyPrimary()}
-                          compact
-                        />
-                      </div>
-                      <HeaderHairline status={status} />
-                    </div>
-
-                    <div className="flex min-h-[150px] flex-1 flex-col overflow-auto px-4 py-3.5 lg:px-5">
-                      <ProviderTrackBody
-                        output={output}
-                        status={status}
-                        error={error}
-                        direction={direction}
-                        placeholder={getRegisterGuide(
-                          direction,
-                          mode,
-                          spokenTone,
-                          politeEnding,
-                        )}
-                      />
-                    </div>
-
-                    {showNotesShelf && (
-                      <PhrasingNotesShelf
-                        notes={notes}
-                        loading={notesLoading}
-                        error={notesError}
-                        open={notesOpen}
-                        disabled={notesDisabled}
-                        onRequest={() => void handleRequestNotes()}
-                        onToggle={() => setNotesOpen((prev) => !prev)}
-                        onUseAlternative={handleUseAlternative}
-                      />
-                    )}
-                  </div>
-
-                  {/* Secondary track: Qwen */}
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <div className="relative flex h-9 shrink-0 items-center justify-between gap-2 bg-[var(--bg-frame)]/50 px-4 lg:px-5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="text-xs font-semibold text-[var(--ink-primary)]">
-                          {qwenLabel}
-                        </span>
-                        <span className="hidden truncate font-mono text-[11px] text-[var(--ink-muted)] sm:inline">
-                          {qwenModel}
-                        </span>
-                        <span
-                          className="h-3 w-px bg-[var(--hairline)]"
-                          aria-hidden="true"
-                        />
-                        {qwenConfigured ? (
-                          <StatusIndicator status={qwenStatus} />
-                        ) : (
-                          <span className="whitespace-nowrap text-[11px] leading-none text-[var(--ink-muted)]">
-                            {providersLoaded ? "Unconfigured" : "Checking"}
-                          </span>
-                        )}
-                      </div>
-                      {qwenConfigured && (
-                        <div className="flex shrink-0 items-center gap-2">
-                          {qwenLatencyMs !== null && (
-                            <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
-                              {qwenLatencyMs.toLocaleString()} ms
-                            </span>
-                          )}
-                          <CopyButton
-                            copied={qwenCopied}
-                            disabled={!qwenOutput}
-                            label={
-                              qwenCopied
-                                ? `Copied ${qwenLabel} translation`
-                                : `Copy ${qwenLabel} translation`
-                            }
-                            onClick={() => void handleCopyQwen()}
-                            compact
-                          />
-                        </div>
-                      )}
-                      <HeaderHairline
-                        status={qwenConfigured ? qwenStatus : "idle"}
-                      />
-                    </div>
-
-                    <div className="flex min-h-[140px] flex-1 flex-col overflow-auto px-4 py-3.5 lg:px-5">
-                      {!providersLoaded ? (
-                        <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
-                          Checking provider availability…
-                        </p>
-                      ) : !qwenConfigured ? (
-                        <p className="max-w-md text-xs leading-relaxed text-[var(--ink-secondary)]">
-                          Qwen adapter ready — add{" "}
-                          <code className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] text-[var(--ink-primary)]">
-                            QWEN_API_KEY
-                          </code>{" "}
-                          to{" "}
-                          <code className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-1 py-0.5 font-mono text-[11px] text-[var(--ink-primary)]">
-                            .env.local
-                          </code>{" "}
-                          and restart the dev server to compare live.
-                        </p>
-                      ) : (
-                        <ProviderTrackBody
-                          output={qwenOutput}
-                          status={qwenStatus}
-                          error={qwenError}
-                          direction={direction}
-                          placeholder="Click Translate to run Qwen alongside Gemini."
-                        />
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="flex min-h-[220px] flex-1 flex-col overflow-auto px-4 py-4 lg:min-h-[340px] lg:px-5">
-                    <ProviderTrackBody
-                      output={output}
-                      status={status}
-                      error={error}
-                      direction={direction}
-                      placeholder={getRegisterGuide(
-                        direction,
-                        mode,
-                        spokenTone,
-                        politeEnding,
-                      )}
-                    />
-                  </div>
-                  {showNotesShelf && (
-                    <PhrasingNotesDrawer
-                      notes={notes}
-                      loading={notesLoading}
-                      error={notesError}
-                      open={notesOpen}
-                      disabled={notesDisabled}
-                      onRequest={() => void handleRequestNotes()}
-                      onUseAlternative={handleUseAlternative}
-                    />
+              <div className="flex min-h-[220px] flex-1 flex-col overflow-auto px-4 py-4 lg:min-h-[340px] lg:px-5">
+                <ProviderTrackBody
+                  output={output}
+                  status={status}
+                  error={error}
+                  lang={targetLang}
+                  placeholder={getRegisterGuide(
+                    task,
+                    direction,
+                    language,
+                    mode,
+                    spokenTone,
+                    politeEnding,
                   )}
-                </>
+                />
+              </div>
+              {showNotesShelf && (
+                <PhrasingNotesDrawer
+                  notes={notes}
+                  loading={notesLoading}
+                  error={notesError}
+                  open={notesOpen}
+                  disabled={notesDisabled}
+                  label={notesLabel}
+                  emptyMessage={notesEmptyMessage}
+                  onRequest={() => void handleRequestNotes()}
+                  onUseAlternative={handleUseAlternative}
+                />
               )}
 
               <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] px-4 text-xs text-[var(--ink-secondary)] lg:px-5">
-                {compareMode ? (
-                  <>
-                    <span className="min-w-0 truncate">
-                      <span className="text-[var(--ink-muted)]">
-                        {geminiLabel}{" "}
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {output.length.toLocaleString()}
-                      </span>
-                      {qwenConfigured && (
-                        <>
-                          <span
-                            className="mx-1.5 text-[var(--hairline)]"
-                            aria-hidden="true"
-                          >
-                            |
-                          </span>
-                          <span className="text-[var(--ink-muted)]">
-                            {qwenLabel}{" "}
-                          </span>
-                          <span className="font-mono tabular-nums">
-                            {qwenOutput.length.toLocaleString()}
-                          </span>
-                        </>
-                      )}
-                      <span className="text-[var(--ink-muted)]"> chars</span>
-                    </span>
-                    <span className="hidden shrink-0 text-[var(--ink-muted)] sm:inline">
-                      {getTelemetrySummary(
-                        direction,
-                        mode,
-                        spokenTone,
-                        politeEnding,
-                      )}
-                    </span>
-                  </>
-                ) : showNotesShelf ? (
+                {showNotesShelf ? (
                   <>
                     <PhrasingNotesBarControl
                       notes={notes}
@@ -1868,6 +2447,7 @@ export function TranslatorConsole() {
                       error={notesError}
                       open={notesOpen}
                       disabled={notesDisabled}
+                      label={notesLabel}
                       onRequest={() => void handleRequestNotes()}
                       onToggle={() => setNotesOpen((prev) => !prev)}
                     />
@@ -1888,7 +2468,9 @@ export function TranslatorConsole() {
                     </span>
                     <span className="hidden truncate text-[var(--ink-muted)] sm:inline">
                       {getTelemetrySummary(
+                        task,
                         direction,
+                        language,
                         mode,
                         spokenTone,
                         politeEnding,
@@ -1898,7 +2480,9 @@ export function TranslatorConsole() {
                 ) : (
                   <span className="truncate text-[var(--ink-muted)]">
                     {getTelemetrySummary(
+                      task,
                       direction,
+                      language,
                       mode,
                       spokenTone,
                       politeEnding,
@@ -1941,7 +2525,7 @@ export function TranslatorConsole() {
           </div>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            {isAnyStreaming && (
+            {isStreaming && (
               <button
                 type="button"
                 onClick={handleStop}
@@ -1953,12 +2537,12 @@ export function TranslatorConsole() {
             )}
             <button
               type="button"
-              onClick={() => void handleTranslate()}
+              onClick={() => void handleRun()}
               disabled={translateDisabled}
               className="inline-flex items-center gap-2 rounded-[4px] bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--accent-disabled-bg)] disabled:text-[var(--accent-disabled-ink)] disabled:opacity-100 disabled:hover:bg-[var(--accent-disabled-bg)]"
             >
               <SendIcon className="h-3.5 w-3.5" />
-              <span>Translate</span>
+              <span>{task === "translate" ? "Translate" : "Check grammar"}</span>
             </button>
           </div>
         </footer>
@@ -1972,13 +2556,11 @@ function CopyButton({
   disabled,
   label,
   onClick,
-  compact = false,
 }: {
   copied: boolean;
   disabled: boolean;
   label: string;
   onClick: () => void;
-  compact?: boolean;
 }) {
   return (
     <button
@@ -1986,9 +2568,7 @@ function CopyButton({
       disabled={disabled}
       aria-label={label}
       onClick={onClick}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border font-medium transition-colors ${
-        compact ? "px-2 py-0.5 text-[11px]" : "px-2 py-1 text-xs"
-      } ${
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
         copied
           ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
           : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
@@ -2008,13 +2588,13 @@ function ProviderTrackBody({
   output,
   status,
   error,
-  direction,
+  lang,
   placeholder,
 }: {
   output: string;
   status: ConsoleStatus;
   error: string | null;
-  direction: Direction;
+  lang: Language;
   placeholder: string;
 }) {
   return (
@@ -2033,7 +2613,7 @@ function ProviderTrackBody({
         {output ? (
           <div
             className="whitespace-pre-wrap break-words text-[17px] leading-[1.78] text-[var(--ink-primary)]"
-            lang={direction === "en-to-th" ? "th" : "en"}
+            lang={lang}
           >
             {output}
             {status === "streaming" && (
@@ -2101,7 +2681,13 @@ function HeaderHairline({ status }: { status: ConsoleStatus }) {
   }
 }
 
-function StatusIndicator({ status }: { status: ConsoleStatus }) {
+function StatusIndicator({
+  status,
+  doneLabel = "Translated",
+}: {
+  status: ConsoleStatus;
+  doneLabel?: string;
+}) {
   switch (status) {
     case "streaming":
       return (
@@ -2120,7 +2706,7 @@ function StatusIndicator({ status }: { status: ConsoleStatus }) {
             className="inline-block h-[2px] w-5 bg-[var(--accent)]"
             aria-hidden="true"
           />
-          <span>Translated</span>
+          <span>{doneLabel}</span>
         </span>
       );
     case "stale":

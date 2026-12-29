@@ -168,7 +168,7 @@ components:
 
 Plae is a daylight matte, keyboard-first translation instrument built for rapid, frequent Thai ↔ English work between coding, writing, and conversation. Rather than floating shadowed cards inside a generic utility page, the entire application sits inside one hairline-ruled architectural frame where Written versus Spoken register controls, dual-track bilingual text, and live streaming telemetry share a single structural grid. Every visual decision favors immediate legibility across Thai diacritics and Latin prose, fast scanning of state, and zero decorative chrome.
 
-Depth comes strictly from tonal surface stepping and crisp 1px hairlines—never drop shadows, gradients, or rounded pills. Color is rationed like an instrument panel: cool ash and recessed rail tones carry the chrome, pure white carries the reading tracks, carbon ink anchors the text, and one deep signal teal marks active register selection, primary execution, focus, and live stream motion. Secondary capabilities—phrasing notes, browser history, and Gemini-versus-Qwen side-by-side comparison—dock seamlessly along the same hairlines only when requested.
+Depth comes strictly from tonal surface stepping and crisp 1px hairlines—never drop shadows, gradients, or rounded pills. Color is rationed like an instrument panel: cool ash and recessed rail tones carry the chrome, pure white carries the reading tracks, carbon ink anchors the text, and one deep signal teal marks active register selection, primary execution, focus, and live stream motion. Secondary capabilities—phrasing notes and browser history—dock seamlessly along the same hairlines only when requested.
 
 **Key Characteristics:**
 - Daylight matte cool-ash frame (`#f4f6f8`) stepping cleanly into a recessed control rail (`#edf1f4`) and a pure white reading plane (`#ffffff`).
@@ -182,9 +182,9 @@ Depth comes strictly from tonal surface stepping and crisp 1px hairlines—never
 A daylight matte cool-ash neutral system anchored by carbon ink, disciplined by a single Signal Teal accent, and backed by reserved semantic amber and crimson washes strictly for live system conditions.
 
 ### Primary
-- **Signal Teal (`accent`)** (`#0f766e`): Active register, tone, and ending segments; primary `Translate` action fill; active `Compare` and `History` toggle text; live streaming and completed line indicators; `2px` keyboard focus ring; textarea caret; and active source pane header rule.
+- **Signal Teal (`accent`)** (`#0f766e`): Active register, tone, and ending segments; primary `Translate` action fill; active `History` toggle text; live streaming and completed line indicators; `2px` keyboard focus ring; textarea caret; and active source pane header rule.
 - **Deep Signal Teal (`accent-hover`)** (`#0d5f59`): Hover state for the primary `Translate` button.
-- **Signal Wash (`accent-tint`)** (`#e6f4f2`): Active fill for `Compare` and `History` rail toggles, `Auto` detection badge, `Copied` confirmation state, phrasing note trigger hover, and active History rail row highlight (at 60% opacity).
+- **Signal Wash (`accent-tint`)** (`#e6f4f2`): Active fill for the `History` rail toggle, `Auto` detection badge, `Copied` confirmation state, phrasing note trigger hover, and active History rail row highlight (at 60% opacity).
 - **Signal Hairline (`accent-tint-border`)** (`#99d5cf`): 1px border framing the `Auto` badge, `Copied` state, desktop Swap button hover, and `Apply` phrasing alternative hover.
 - **Muted Teal-Ash (`accent-disabled-bg`)** (`#cfd9dc`): Solid disabled background for the primary `Translate` button, preserving visual weight without using opacity reduction.
 - **Muted Teal-Slate (`accent-disabled-ink`)** (`#47585e`): Disabled text and icon color inside the `Translate` button, calibrated for legible contrast on Muted Teal-Ash.
@@ -198,7 +198,7 @@ A daylight matte cool-ash neutral system anchored by carbon ink, disciplined by 
 - **Crimson Hairline (`danger-border`)** (`#f5c2c2`): 1px border around error alert boxes, phrasing-note error drawers, and `Retry` buttons.
 
 ### Neutral
-- **Cool Ash Frame (`bg-frame`)** (`#f4f6f8`): Outer viewport canvas outside the `1360px` architectural shell; recessed background for the History rail, inline `<kbd>`/`<code>` chips, phrasing-note drawers (at 60% opacity), Compare track sub-headers (at 50% opacity), and quiet button hover fills.
+- **Cool Ash Frame (`bg-frame`)** (`#f4f6f8`): Outer viewport canvas outside the `1360px` architectural shell; recessed background for the History rail, inline `<kbd>` chips, phrasing-note drawers (at 60% opacity), and quiet button hover fills.
 - **Pure Reading Plane (`bg-surface`)** (`#ffffff`): Dominant background for source and target translation tracks, segmented control outer shells, secondary `Stop` button, and inline phrasing alternative cards.
 - **Recessed Control Rail (`bg-rail`)** (`#edf1f4`): Background for the top console header, bottom action/telemetry footer, History rail header, `Auto off` chip, and skeleton loading bars.
 - **Carbon Ink (`ink-primary`)** (`#111827`): Primary source and target translation text, `Plae` wordmark, uppercase pane headers, phrasing headings, and `Stop` button text.
@@ -225,7 +225,7 @@ A daylight matte cool-ash neutral system anchored by carbon ink, disciplined by 
 - **Track Header (`track-header`)** (`600`, `12px`, `1.33` line-height, `0.06em` tracking, uppercase): Structural section markers for `THAI`, `ENGLISH`, and `HISTORY` pane headers.
 - **Control & Metadata (`label`)** (`500` / `600`, `12px`, `1.33`–`1.625` line-height): Register segments, rail toggles, ghost actions, inline banners, phrasing note headings (`600`) and explanations (`400`), and History list previews.
 - **Micro-Badge & Status (`micro`)** (`400` / `500`, `11px`, `1.0`–`1.35` line-height): Line-form status labels (`Ready`, `Streaming`, `Translated`, `Settings changed`, `Stopped`, `Error`), Thai register sub-labels (`ภาษาเขียน`, `ภาษาพูด`), `Auto` / `Auto off` badges, `Try:` sample prompts, `Alt:` / `Apply` controls, and History timestamps.
-- **Telemetry & Code (`mono`)** (`400`, `11px`–`12px`, `tabular-nums`): Character counters (`0 / 3,000`, output `chars`), provider and model IDs, latency readouts (`904 ms`), phrasing-note counts, `<kbd>` shortcut chips (`Ctrl`, `Enter`), and inline configuration code (`QWEN_API_KEY`, `.env.local`).
+- **Telemetry & Code (`mono`)** (`400`, `11px`–`12px`, `tabular-nums`): Character counters (`0 / 3,000`, output `chars`), provider and model IDs, latency readouts (`904 ms`), phrasing-note counts, and `<kbd>` shortcut chips (`Ctrl`, `Enter`).
 
 ### Named Rules
 **The Bilingual Leading Rule.** Translation source and target prose must hold at least `17px` size and `1.78` line-height with explicit `lang="th"` or `lang="en"` attributes on the reading surface so Thai tone marks never clip or crowd adjacent lines.
@@ -237,8 +237,8 @@ A daylight matte cool-ash neutral system anchored by carbon ink, disciplined by 
 Plae fills the viewport (`min-h-dvh`) as a single centered architectural frame capped at `1360px` (`max-w-[1360px]`) over the Cool Ash Frame background, bounded left and right by `1px` structural hairlines at desktop (`≥ 1024px`). There is no marketing hero, sidebar navigation, or modal dialog; the user lands immediately inside the working console.
 
 The vertical anatomy stacks three fixed-rhythm rows:
-1. **Top Console Bar (`48px` min-height on `≥ 1024px`)**: Recessed rail hosting the `Plae แปล` wordmark left, segmented `Written | Spoken` register switch (and conditionally revealed inline `Polite | Casual` tone and `Neutral | ครับ | ค่ะ` ending groups) center, and full-height hairline-bounded `Compare` and `History` rail toggles right. Below `640px`, the register cluster wraps onto a second hairline-divided row while the wordmark and rail toggles stay pinned on row one.
-2. **Workspace + Optional History Rail (`flex-1`, `min-h-[420px]`)**: A two-column equal grid (`grid-cols-1 lg:grid-cols-2`) divided by a `1px` vertical hairline spine on `≥ 1024px` (stacked with a horizontal hairline below `1024px`). Each track carries a `44px` header, a generous reading area (`min-h-[220px]` mobile, `min-h-[340px]` desktop), and a `40px` bottom status strip. When `Compare` is active, the right track splits vertically into stacked `Gemini` and `Qwen` sub-tracks with `36px` headers. When `History` is open, a `300px` inline rail docks to the right (`≥ 1024px`) or stacks beneath the workspace (`< 1024px`) without overlaying content.
+1. **Top Console Bar (`48px` min-height on `≥ 1024px`)**: Recessed rail hosting the `Plae แปล` wordmark left, segmented `Written | Spoken` register switch (and conditionally revealed inline `Polite | Casual` tone and `Neutral | ครับ | ค่ะ` ending groups) center, and full-height hairline-bounded `History` rail toggle right. Below `640px`, the register cluster wraps onto a second hairline-divided row while the wordmark and rail toggle stay pinned on row one.
+2. **Workspace + Optional History Rail (`flex-1`, `min-h-[420px]`)**: A two-column equal grid (`grid-cols-1 lg:grid-cols-2`) divided by a `1px` vertical hairline spine on `≥ 1024px` (stacked with a horizontal hairline below `1024px`). Each track carries a `44px` header, a generous reading area (`min-h-[220px]` mobile, `min-h-[340px]` desktop), and a `40px` bottom status strip. When `History` is open, a `300px` inline rail docks to the right (`≥ 1024px`) or stacks beneath the workspace (`< 1024px`) without overlaying content.
 3. **Action & Telemetry Footer**: Recessed rail carrying `provider · model` and `ms` latency left, with `Stop` (only while streaming) and primary `Translate` right.
 
 Internal spacing follows a tight 4px-anchored rhythm: `2px` inside segmented control wells, `6px`–`12px` between adjacent controls and metadata, `16px` (`px-4`) mobile / `20px` (`px-5`) desktop inside reading tracks, and `16px` / `24px` (`px-6`) on outer console bars.
@@ -255,11 +255,11 @@ Only one control crosses a structural boundary: on desktop (`≥ 1024px`), the `
 ## Shapes
 
 Plae uses a restrained technical-instrument geometry with only three corner radii—no rounded pills (`9999px`) and no soft card corners (`≥ 8px`):
-- **Architectural Sharp (`0px`)**: Outer console frame, header and footer bars, source and target tracks, History rail, full-height `Compare` and `History` rail toggles, and full-width inline warning banners.
+- **Architectural Sharp (`0px`)**: Outer console frame, header and footer bars, source and target tracks, History rail, full-height `History` rail toggle, and full-width inline warning banners.
 - **Instrument Outer (`4px`)**: Primary `Translate` and secondary `Stop` buttons, outer segmented control tracks, desktop spine `Swap` button, and inline error alert boxes.
-- **Instrument Inner (`3px`)**: Active segmented options, compact action buttons (`Copy`, `Clear`, `Apply`, `Retry`, `Phrasing notes`, `Close`), status and detection badges (`Auto`, `Auto off`), `<kbd>` and `<code>` chips, near-limit counter highlight, skeleton shimmer bars, and scrollbar thumbs.
+- **Instrument Inner (`3px`)**: Active segmented options, compact action buttons (`Copy`, `Clear`, `Apply`, `Retry`, `Phrasing notes`, `Close`), status and detection badges (`Auto`, `Auto off`), `<kbd>` chips, near-limit counter highlight, skeleton shimmer bars, and scrollbar thumbs.
 
-Icons follow the same precision: 11 custom inline stroke SVGs on a `16×16` grid (`1.75px` stroke, round caps and joins), sized to `14×14px` inside controls and `16×16px` inside alert banners.
+Icons follow the same precision: 10 custom inline stroke SVGs on a `16×16` grid (`1.75px` stroke, round caps and joins), sized to `14×14px` inside controls and `16×16px` inside alert banners.
 
 ## Components
 
@@ -277,8 +277,8 @@ Every component feels crisp, flat, and immediately legible—signaling hover, ac
 - **Style:** Pure white outer well (`#ffffff`, `1px` `#d7dfe6` border, `4px` radius, `2px` inset padding) sitting directly on the Recessed Control Rail.
 - **States:** Inactive options use `12px` medium Slate Metadata text (`#52606d`) with `4px 10px` padding and `3px` radius (hover `#f4f6f8` / `#111827`). Selected option fills solid Signal Teal (`#0f766e`) with white text (`white/95` for paired Thai `ภาษาเขียน` / `ภาษาพูด` sub-labels). Adjacent `Spoken tone` (`Polite | Casual`) and `Polite ending` (`Neutral | ครับ | ค่ะ`) groups mount inline behind `1px` vertical dividers only when relevant.
 
-### Rail Toggles (`Compare`, `History`)
-- **Style:** Flush `0px`-radius cells aligned to the top bar's right edge behind `1px` vertical hairlines (`48px` full bar height on desktop, `0 14px` horizontal padding).
+### Rail Toggle (`History`)
+- **Style:** Flush `0px`-radius cell aligned to the top bar's right edge behind a `1px` vertical hairline (`48px` full bar height on desktop, `0 14px` horizontal padding).
 - **States:** Rest is transparent with `#52606d` ink; hover fills `#f4f6f8` with `#111827` ink; active (`aria-pressed="true"`) fills Signal Wash (`#e6f4f2`) with Signal Teal text (`#0f766e`).
 
 ### Inputs & Reading Tracks
@@ -307,7 +307,7 @@ Every component feels crisp, flat, and immediately legible—signaling hover, ac
 - **Do** keep the entire translator workspace anchored inside one hairline-ruled daylight matte shell (`#f4f6f8` / `#edf1f4` / `#ffffff`) with `0px` structural corners and `3px`–`4px` instrument controls.
 - **Do** preserve `17px / 1.78` `Anuphan` on source and target text tracks with explicit `lang="th"` / `lang="en"` attributes for clean Thai diacritic rendering.
 - **Do** communicate streaming, completion, cancellation, staleness, and error state through the line-form indicator and header rule grammar, respecting `prefers-reduced-motion`.
-- **Do** reveal Spoken tone, polite endings, phrasing notes, History, and Compare tracks inline along existing hairlines without opening modal overlays.
+- **Do** reveal Spoken tone, polite endings, phrasing notes, and History inline along existing hairlines without opening modal overlays.
 - **Do** use `JetBrains Mono` with `tabular-nums` for character counters, latency metrics, keycaps, and model telemetry.
 
 ### Don't:

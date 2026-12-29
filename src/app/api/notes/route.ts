@@ -1,72 +1,27 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { NextResponse } from "next/server";
-import { buildNotesPrompt, type PhrasingNote } from "@/lib/prompts";
+import {
+  MAX_TEXT_LENGTH,
+  isAbortError,
+  isAppTask,
+  isDirection,
+  isLanguage,
+  isPoliteEnding,
+  isRateLimitError,
+  isRegisterMode,
+  isSpokenTone,
+  sanitizeErrorMessage,
+} from "@/lib/api-helpers";
+import {
+  buildGrammarNotesPrompt,
+  buildNotesPrompt,
+  type PhrasingNote,
+} from "@/lib/prompts";
 import { GeminiProvider } from "@/lib/providers/gemini";
-import type {
-  Direction,
-  PoliteEnding,
-  RegisterMode,
-  SpokenTone,
-} from "@/lib/providers/types";
+import type { AppTask } from "@/lib/providers/types";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
-const MAX_TEXT_LENGTH = 3000;
 const MAX_NOTES = 3;
-
-function isDirection(value: unknown): value is Direction {
-  return value === "th-to-en" || value === "en-to-th";
-}
-
-function isRegisterMode(value: unknown): value is RegisterMode {
-  return value === "written" || value === "spoken";
-}
-
-function isSpokenTone(value: unknown): value is SpokenTone {
-  return value === "polite" || value === "casual";
-}
-
-function isPoliteEnding(value: unknown): value is PoliteEnding {
-  return value === "neutral" || value === "krub" || value === "ka";
-}
-
-function isAbortError(err: unknown): boolean {
-  if (err instanceof Error) {
-    return err.name === "AbortError";
-  }
-  if (typeof err === "object" && err !== null && "name" in err) {
-    return (err as { name?: unknown }).name === "AbortError";
-  }
-  return false;
-}
-
-function isRateLimitError(err: unknown): boolean {
-  if (typeof err === "object" && err !== null && "status" in err) {
-    if ((err as { status?: unknown }).status === 429) {
-      return true;
-    }
-  }
-  if (err instanceof Error) {
-    return (
-      err.message.includes("429") ||
-      err.message.includes("RESOURCE_EXHAUSTED") ||
-      err.message.toLowerCase().includes("rate limit")
-    );
-  }
-  return false;
-}
-
-function sanitizeErrorMessage(raw: string): string {
-  const secrets = [
-    process.env.GEMINI_API_KEY?.trim(),
-    process.env.QWEN_API_KEY?.trim(),
-  ].filter((secret): secret is string => Boolean(secret));
-
-  let sanitized = raw;
-  for (const secret of secrets) {
-    sanitized = sanitized.split(secret).join("[REDACTED]");
-  }
-  return sanitized;
-}
 
 function stripMarkdownFences(raw: string): string {
   const trimmed = raw.trim();
@@ -148,13 +103,24 @@ export async function POST(request: Request) {
   }
 
   const {
+    task: requestedTask,
     sourceText,
     translation,
     direction,
+    language,
     mode,
     spokenTone,
     politeEnding,
   } = body as Record<string, unknown>;
+
+  if (requestedTask !== undefined && !isAppTask(requestedTask)) {
+    return NextResponse.json(
+      { error: "Field 'task' must be 'translate' or 'grammar'." },
+      { status: 400 },
+    );
+  }
+
+  const task: AppTask = requestedTask ?? "translate";
 
   if (typeof sourceText !== "string") {
     return NextResponse.json(
@@ -204,9 +170,16 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!isDirection(direction)) {
+  if (task === "translate") {
+    if (!isDirection(direction)) {
+      return NextResponse.json(
+        { error: "Field 'direction' must be 'th-to-en' or 'en-to-th'." },
+        { status: 400 },
+      );
+    }
+  } else if (!isLanguage(language)) {
     return NextResponse.json(
-      { error: "Field 'direction' must be 'th-to-en' or 'en-to-th'." },
+      { error: "Field 'language' must be 'th' or 'en'." },
       { status: 400 },
     );
   }
@@ -245,14 +218,24 @@ export async function POST(request: Request) {
 
   const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const model = gemini.getModelName();
-  const { systemInstruction, userMessage } = buildNotesPrompt({
-    sourceText: trimmedSource,
-    translation: trimmedTranslation,
-    direction,
-    mode,
-    ...(spokenTone !== undefined ? { spokenTone } : {}),
-    ...(politeEnding !== undefined ? { politeEnding } : {}),
-  });
+  const { systemInstruction, userMessage } =
+    task === "grammar"
+      ? buildGrammarNotesPrompt({
+          sourceText: trimmedSource,
+          correctedText: trimmedTranslation,
+          language: language as "th" | "en",
+          mode,
+          ...(spokenTone !== undefined ? { spokenTone } : {}),
+          ...(politeEnding !== undefined ? { politeEnding } : {}),
+        })
+      : buildNotesPrompt({
+          sourceText: trimmedSource,
+          translation: trimmedTranslation,
+          direction: direction as "th-to-en" | "en-to-th",
+          mode,
+          ...(spokenTone !== undefined ? { spokenTone } : {}),
+          ...(politeEnding !== undefined ? { politeEnding } : {}),
+        });
 
   try {
     const ai = new GoogleGenAI({ apiKey });

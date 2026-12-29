@@ -1,7 +1,8 @@
-import type { Direction } from "./providers/types";
+import type { Direction, Language } from "./providers/types";
 
 export interface DetectionResult {
   direction: Direction | null;
+  language: Language | null;
   thaiCount: number;
   latinCount: number;
 }
@@ -16,14 +17,14 @@ export function detectDirection(text: string): DetectionResult {
   const latinCount = text.match(LATIN_LETTER_REGEX)?.length ?? 0;
 
   if (thaiCount === 0 && latinCount === 0) {
-    return { direction: null, thaiCount: 0, latinCount: 0 };
+    return { direction: null, language: null, thaiCount: 0, latinCount: 0 };
   }
 
   // Thai text frequently embeds English technical terms, so a lower ratio still indicates Thai→English.
-  const direction: Direction =
-    thaiCount > 0 && thaiCount >= latinCount * THAI_DOMINANCE_RATIO
-      ? "th-to-en"
-      : "en-to-th";
+  const isThai =
+    thaiCount > 0 && thaiCount >= latinCount * THAI_DOMINANCE_RATIO;
+  const direction: Direction = isThai ? "th-to-en" : "en-to-th";
+  const language: Language = isThai ? "th" : "en";
 
-  return { direction, thaiCount, latinCount };
+  return { direction, language, thaiCount, latinCount };
 }

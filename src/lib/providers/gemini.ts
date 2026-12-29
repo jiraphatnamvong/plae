@@ -1,7 +1,13 @@
 import { GoogleGenAI, ThinkingLevel, type Content } from "@google/genai";
-import { buildTranslationPrompt } from "../prompts";
+import {
+  buildGrammarPrompt,
+  buildTranslationPrompt,
+  type PromptPayload,
+} from "../prompts";
 import {
   ProviderConfigError,
+  type GrammarRequest,
+  type GrammarResult,
   type TranslateRequest,
   type TranslateResult,
   type TranslateStreamChunk,
@@ -27,11 +33,10 @@ export class GeminiProvider implements TranslatorProvider {
     return Boolean(apiKey) && apiKey !== PLACEHOLDER_API_KEY;
   }
 
-  private buildRequestPayload(req: TranslateRequest): {
+  private buildContents(payload: PromptPayload): {
     systemInstruction: string;
     contents: Content[];
   } {
-    const payload = buildTranslationPrompt(req);
     const contents: Content[] = [
       ...payload.fewShot.flatMap<Content>((pair) => [
         { role: "user", parts: [{ text: pair.input }] },
@@ -45,10 +50,11 @@ export class GeminiProvider implements TranslatorProvider {
     };
   }
 
-  async translate(
-    req: TranslateRequest,
+  private async runGenerate(
+    payload: PromptPayload,
+    emptyErrorMessage: string,
     signal?: AbortSignal,
-  ): Promise<TranslateResult> {
+  ): Promise<{ text: string; model: string }> {
     if (!this.isConfigured()) {
       throw new ProviderConfigError(
         "GEMINI_API_KEY is not configured. Add it to .env.local and restart the dev server.",
@@ -58,7 +64,7 @@ export class GeminiProvider implements TranslatorProvider {
     const apiKey = this.getApiKey();
     const model = this.getModelName();
     const ai = new GoogleGenAI({ apiKey });
-    const { systemInstruction, contents } = this.buildRequestPayload(req);
+    const { systemInstruction, contents } = this.buildContents(payload);
 
     const response = await ai.models.generateContent({
       model,
@@ -72,20 +78,17 @@ export class GeminiProvider implements TranslatorProvider {
       },
     });
 
-    const translation = response.text?.trim();
-    if (!translation) {
-      throw new Error("Gemini returned an empty translation.");
+    const text = response.text?.trim();
+    if (!text) {
+      throw new Error(emptyErrorMessage);
     }
 
-    return {
-      translation,
-      provider: this.name,
-      model,
-    };
+    return { text, model };
   }
 
-  async *translateStream(
-    req: TranslateRequest,
+  private async *runStream(
+    payload: PromptPayload,
+    emptyErrorMessage: string,
     signal?: AbortSignal,
   ): AsyncGenerator<TranslateStreamChunk, void, void> {
     if (!this.isConfigured()) {
@@ -97,7 +100,7 @@ export class GeminiProvider implements TranslatorProvider {
     const apiKey = this.getApiKey();
     const model = this.getModelName();
     const ai = new GoogleGenAI({ apiKey });
-    const { systemInstruction, contents } = this.buildRequestPayload(req);
+    const { systemInstruction, contents } = this.buildContents(payload);
 
     const stream = await ai.models.generateContentStream({
       model,
@@ -130,7 +133,7 @@ export class GeminiProvider implements TranslatorProvider {
     }
 
     if (!hasText) {
-      throw new Error("Gemini returned an empty translation.");
+      throw new Error(emptyErrorMessage);
     }
 
     yield {
@@ -138,5 +141,59 @@ export class GeminiProvider implements TranslatorProvider {
       provider: this.name,
       model,
     };
+  }
+
+  async translate(
+    req: TranslateRequest,
+    signal?: AbortSignal,
+  ): Promise<TranslateResult> {
+    const { text, model } = await this.runGenerate(
+      buildTranslationPrompt(req),
+      "Gemini returned an empty translation.",
+      signal,
+    );
+    return {
+      translation: text,
+      provider: this.name,
+      model,
+    };
+  }
+
+  async *translateStream(
+    req: TranslateRequest,
+    signal?: AbortSignal,
+  ): AsyncGenerator<TranslateStreamChunk, void, void> {
+    yield* this.runStream(
+      buildTranslationPrompt(req),
+      "Gemini returned an empty translation.",
+      signal,
+    );
+  }
+
+  async correctGrammar(
+    req: GrammarRequest,
+    signal?: AbortSignal,
+  ): Promise<GrammarResult> {
+    const { text, model } = await this.runGenerate(
+      buildGrammarPrompt(req),
+      "Gemini returned an empty grammar correction.",
+      signal,
+    );
+    return {
+      corrected: text,
+      provider: this.name,
+      model,
+    };
+  }
+
+  async *correctGrammarStream(
+    req: GrammarRequest,
+    signal?: AbortSignal,
+  ): AsyncGenerator<TranslateStreamChunk, void, void> {
+    yield* this.runStream(
+      buildGrammarPrompt(req),
+      "Gemini returned an empty grammar correction.",
+      signal,
+    );
   }
 }

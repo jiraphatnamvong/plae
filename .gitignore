@@ -16,5 +16,6 @@ next-env.d.ts
 
 # impeccable transient artifacts
 .impeccable/review/
+.impeccable/questions/
 .impeccable/decision-payload.json
 .impeccable/surface-brief-body.md

@@ -1,5 +1,7 @@
 import { TranslatorConsole } from "@/components/TranslatorConsole";
+import { getTranslatorProvider } from "@/lib/providers";
 
 export default function HomePage() {
-  return <TranslatorConsole />;
+  const defaultModel = getTranslatorProvider().getModelName();
+  return <TranslatorConsole defaultModel={defaultModel} />;
 }

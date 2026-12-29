@@ -89,15 +89,6 @@ export function ClockIcon(props: IconProps) {
   );
 }
 
-export function ColumnsIcon(props: IconProps) {
-  return (
-    <svg {...baseProps(props)}>
-      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
-      <path d="M8 2.5v11" />
-    </svg>
-  );
-}
-
 export function SendIcon(props: IconProps) {
   return (
     <svg {...baseProps(props)}>
@@ -129,6 +120,37 @@ export function TrashIcon(props: IconProps) {
       <path d="M12 4.25l-.55 8a1.25 1.25 0 0 1-1.25 1.15H5.8a1.25 1.25 0 0 1-1.25-1.15l-.55-8" />
       <path d="M6.75 7v3.75" />
       <path d="M9.25 7v3.75" />
+    </svg>
+  );
+}
+
+export function ImageIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="2.25" y="3" width="11.5" height="10" rx="1.5" />
+      <circle cx="5.75" cy="6.25" r="1" />
+      <path d="M2.5 11 6 7.75 8.75 10.5 11 8.5 13.5 11" />
+    </svg>
+  );
+}
+
+export function MicIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="5.75" y="2.25" width="4.5" height="7" rx="2.25" />
+      <path d="M3.5 7.75a4.5 4.5 0 0 0 9 0" />
+      <path d="M8 12.25v2" />
+      <path d="M5.75 14.25h4.5" />
+    </svg>
+  );
+}
+
+export function VolumeIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M2.5 6.25h2.25L8 3.5v9L4.75 9.75H2.5z" />
+      <path d="M10.5 5.75a3.25 3.25 0 0 1 0 4.5" />
+      <path d="M12.5 4a5.75 5.75 0 0 1 0 8" />
     </svg>
   );
 }
