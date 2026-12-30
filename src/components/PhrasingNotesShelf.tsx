@@ -30,6 +30,7 @@ export interface LearningNotesProps {
   disabled: boolean;
   task: "translate" | "grammar";
   targetLang: "th" | "en";
+  learningLang?: "th" | "en";
   ttsAvailable: boolean;
   speakingKey: string | null;
   practiceKey?: string | null;
@@ -66,6 +67,7 @@ export function PhrasingNotesDrawer({
   disabled,
   task,
   targetLang,
+  learningLang,
   ttsAvailable,
   speakingKey,
   practiceKey = null,
@@ -132,7 +134,8 @@ export function PhrasingNotesDrawer({
     return null;
   }
 
-  const explanationLang: "th" | "en" = targetLang === "en" ? "th" : "en";
+  const studyLang: "th" | "en" = learningLang ?? targetLang;
+  const explanationLang: "th" | "en" = studyLang === "en" ? "th" : "en";
   const phrasingEmptyMessage =
     task === "translate"
       ? "No notable phrasing adjustments for this translation."
@@ -287,7 +290,7 @@ export function PhrasingNotesDrawer({
                     <div className="flex items-baseline justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                         <span
-                          lang={targetLang}
+                          lang={studyLang}
                           className="min-w-0 break-words text-sm font-semibold leading-[1.5] text-[var(--ink-primary)]"
                         >
                           {item.term}
@@ -312,7 +315,7 @@ export function PhrasingNotesDrawer({
                               ? "Stop reading aloud"
                               : `Listen to ${item.term}`
                           }
-                          onClick={() => onSpeak(speakKey, item.term, targetLang)}
+                          onClick={() => onSpeak(speakKey, item.term, studyLang)}
                           className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
                             isThisSpeaking
                               ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
@@ -329,7 +332,7 @@ export function PhrasingNotesDrawer({
                     </div>
                     {(item.ipa?.trim() || item.stress?.trim()) && (
                       <div
-                        lang={targetLang}
+                        lang={studyLang}
                         className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-[1.5]"
                       >
                         {item.ipa?.trim() && (
@@ -385,7 +388,7 @@ export function PhrasingNotesDrawer({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p
-                        lang={targetLang}
+                        lang={studyLang}
                         className="min-w-0 break-words text-sm font-medium leading-[1.65] text-[var(--ink-primary)]"
                       >
                         {item.sentence}
@@ -411,7 +414,7 @@ export function PhrasingNotesDrawer({
                                 : "Listen to example"
                             }
                             onClick={() =>
-                              onSpeak(speakKey, item.sentence, targetLang)
+                              onSpeak(speakKey, item.sentence, studyLang)
                             }
                             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
                               isThisSpeaking
@@ -426,7 +429,7 @@ export function PhrasingNotesDrawer({
                             )}
                           </button>
                         )}
-                        {targetLang === "en" && onPractice && (
+                        {studyLang === "en" && onPractice && (
                           <button
                             type="button"
                             disabled={isPracticeBtnDisabled}

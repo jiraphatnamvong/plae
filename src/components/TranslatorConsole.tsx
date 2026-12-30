@@ -3039,6 +3039,7 @@ export function TranslatorConsole({
                   disabled={notesDisabled}
                   task={task}
                   targetLang={targetLang}
+                  learningLang={task === "translate" ? "en" : language}
                   ttsAvailable={ttsAvailable}
                   speakingKey={speakingKey}
                   practiceKey={practiceRecording ? practiceKey : null}
