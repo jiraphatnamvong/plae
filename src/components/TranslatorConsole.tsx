@@ -256,39 +256,6 @@ function getRegisterGuide(
   return "Spoken English (Polite) — warm, conversational phrasing suitable for colleagues or clients.";
 }
 
-function getTelemetrySummary(
-  task: AppTask,
-  direction: Direction,
-  language: Language,
-  mode: RegisterMode,
-  spokenTone: SpokenTone,
-  politeEnding: PoliteEnding,
-): string {
-  const prefix =
-    task === "translate"
-      ? direction === "th-to-en"
-        ? "TH → EN"
-        : "EN → TH"
-      : `${language.toUpperCase()} · Grammar`;
-  const targetIsThai =
-    task === "translate" ? direction === "en-to-th" : language === "th";
-  const tone = spokenTone === "polite" ? "Polite" : "Casual";
-
-  if (mode === "written") {
-    return `${prefix} · Written · ${tone}`;
-  }
-  if (spokenTone === "polite" && targetIsThai) {
-    const ending =
-      politeEnding === "krub"
-        ? "ครับ"
-        : politeEnding === "ka"
-          ? "ค่ะ"
-          : "Neutral";
-    return `${prefix} · Spoken · ${tone} · ${ending}`;
-  }
-  return `${prefix} · Spoken · ${tone}`;
-}
-
 function parseRetryAfterSeconds(
   response: Response,
   bodyRetryAfter?: unknown,
@@ -1629,6 +1596,9 @@ export function TranslatorConsole({
 
   function handleTextChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const nextText = event.target.value;
+    if (speakingKey === "source") {
+      stopTts();
+    }
     setText(nextText);
 
     let nextDirection = direction;
@@ -1659,6 +1629,9 @@ export function TranslatorConsole({
   function handleSampleSelect(sample: SamplePrompt) {
     abortPrimaryStream();
     abortNotesRequest();
+    if (speakingKey === "source") {
+      stopTts();
+    }
     clearCopyTimer();
 
     const detection = detectDirection(sample.text);
@@ -2270,11 +2243,18 @@ export function TranslatorConsole({
         : "Corrected English";
   const samplePrompts =
     task === "translate" ? TRANSLATE_SAMPLE_PROMPTS : GRAMMAR_SAMPLE_PROMPTS;
+  const hasSourceText = text.trim().length > 0;
+  const hasOutput = output.length > 0;
+  const isSourceSpeaking = speakingKey === "source";
   const isOutputSpeaking = speakingKey === "output";
   const isNearLimit = text.length >= NEAR_LIMIT_CHARS;
   const showEndingControl =
     mode === "spoken" && spokenTone === "polite" && targetLang === "th";
   const isStreaming = status === "streaming";
+  const showTargetActions = hasOutput && !isStreaming;
+  const showTargetStatus = status !== "idle" || hasOutput;
+  const sourceListenDisabled =
+    isRecording || practiceRecording || mediaBusy !== null;
   const isOutputPracticing = practiceKey === "output" && practiceRecording;
   const practiceDisabled =
     isStreaming ||
@@ -2363,50 +2343,26 @@ export function TranslatorConsole({
               aria-label="Register mode"
               className="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--hairline)] bg-[var(--bg-surface)] p-0.5"
             >
-              <button
-                type="button"
-                aria-pressed={mode === "written"}
-                onClick={() => handleModeChange("written")}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors ${
-                  mode === "written"
-                    ? "bg-[var(--accent)] text-white"
-                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
-                }`}
-              >
-                <span>Written</span>
-                <span
-                  lang="th"
-                  className={`text-[11px] font-normal ${
-                    mode === "written"
-                      ? "text-white/95"
-                      : "text-[var(--ink-muted)]"
+              {(
+                [
+                  ["written", "Written"],
+                  ["spoken", "Spoken"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={mode === value}
+                  onClick={() => handleModeChange(value)}
+                  className={`whitespace-nowrap rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                    mode === value
+                      ? "bg-[var(--accent)] text-white"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
                   }`}
                 >
-                  ภาษาเขียน
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === "spoken"}
-                onClick={() => handleModeChange("spoken")}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-[3px] px-2.5 py-1 text-xs font-medium transition-colors ${
-                  mode === "spoken"
-                    ? "bg-[var(--accent)] text-white"
-                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
-                }`}
-              >
-                <span>Spoken</span>
-                <span
-                  lang="th"
-                  className={`text-[11px] font-normal ${
-                    mode === "spoken"
-                      ? "text-white/95"
-                      : "text-[var(--ink-muted)]"
-                  }`}
-                >
-                  ภาษาพูด
-                </span>
-              </button>
+                  {label}
+                </button>
+              ))}
             </div>
 
             <span
@@ -2642,14 +2598,75 @@ export function TranslatorConsole({
                       </>
                     )}
                   </button>
+                  {ttsAvailable && hasSourceText && (
+                    <div className="inline-flex shrink-0 items-center">
+                      <button
+                        type="button"
+                        disabled={!isSourceSpeaking && sourceListenDisabled}
+                        aria-pressed={isSourceSpeaking}
+                        aria-label={
+                          isSourceSpeaking
+                            ? "Stop reading source text"
+                            : "Listen to source text"
+                        }
+                        title={
+                          isSourceSpeaking
+                            ? "Stop reading aloud"
+                            : `Read source aloud (${speechRate === 0.75 ? "0.75×" : "1×"})`
+                        }
+                        onClick={() => handleSpeak("source", text, sourceLang)}
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)] ${
+                          isSourceSpeaking
+                            ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                            : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                        }`}
+                      >
+                        {isSourceSpeaking ? (
+                          <StopIcon className="h-3.5 w-3.5" />
+                        ) : (
+                          <VolumeIcon className="h-3.5 w-3.5" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {isSourceSpeaking ? "Stop" : "Listen"}
+                        </span>
+                      </button>
+                      {!showTargetActions && (
+                        <>
+                          <span
+                            className="mx-0.5 h-3 w-px bg-[var(--hairline)]"
+                            aria-hidden="true"
+                          />
+                          <button
+                            type="button"
+                            aria-pressed={speechRate === 0.75}
+                            aria-label={`Playback speed ${speechRate === 0.75 ? "0.75×" : "1×"}. Click to switch to ${speechRate === 0.75 ? "1×" : "0.75×"}`}
+                            title={
+                              speechRate === 0.75
+                                ? "Slower playback active — click for 1×"
+                                : "Normal playback — click for 0.75×"
+                            }
+                            onClick={handleToggleSpeechRate}
+                            className={`rounded-[3px] border px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums transition-colors ${
+                              speechRate === 0.75
+                                ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                                : "border-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                            }`}
+                          >
+                            {speechRate === 0.75 ? "0.75×" : "1×"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                   {text.length > 0 && (
                     <button
                       type="button"
+                      aria-label="Clear source text"
+                      title="Clear source text"
                       onClick={handleClear}
-                      className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
                     >
                       <ClearIcon className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Clear</span>
                     </button>
                   )}
                   {task === "translate" ? (
@@ -2840,113 +2857,132 @@ export function TranslatorConsole({
                   <span className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--ink-primary)]">
                     {targetLangLabel}
                   </span>
-                  <span
-                    className="h-3.5 w-px bg-[var(--hairline)]"
-                    aria-hidden="true"
-                  />
-                  <StatusIndicator
-                    status={status}
-                    doneLabel={task === "translate" ? "Translated" : "Corrected"}
-                  />
+                  {showTargetStatus && (
+                    <>
+                      <span
+                        className="h-3.5 w-px bg-[var(--hairline)]"
+                        aria-hidden="true"
+                      />
+                      <StatusIndicator
+                        status={status}
+                        doneLabel={
+                          task === "translate" ? "Translated" : "Corrected"
+                        }
+                      />
+                    </>
+                  )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
-                  {ttsAvailable && (
-                    <>
+                {showTargetActions && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    {ttsAvailable && (
+                      <div className="inline-flex shrink-0 items-center">
+                        <button
+                          type="button"
+                          aria-pressed={isOutputSpeaking}
+                          aria-label={
+                            isOutputSpeaking
+                              ? "Stop reading aloud"
+                              : "Listen to output"
+                          }
+                          title={
+                            isOutputSpeaking
+                              ? "Stop reading aloud"
+                              : `Read output aloud (${speechRate === 0.75 ? "0.75×" : "1×"})`
+                          }
+                          onClick={() =>
+                            handleSpeak("output", output, targetLang)
+                          }
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
+                            isOutputSpeaking
+                              ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                              : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                          }`}
+                        >
+                          {isOutputSpeaking ? (
+                            <StopIcon className="h-3.5 w-3.5" />
+                          ) : (
+                            <VolumeIcon className="h-3.5 w-3.5" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {isOutputSpeaking ? "Stop" : "Listen"}
+                          </span>
+                        </button>
+                        <span
+                          className="mx-0.5 h-3 w-px bg-[var(--hairline)]"
+                          aria-hidden="true"
+                        />
+                        <button
+                          type="button"
+                          aria-pressed={speechRate === 0.75}
+                          aria-label={`Playback speed ${speechRate === 0.75 ? "0.75×" : "1×"}. Click to switch to ${speechRate === 0.75 ? "1×" : "0.75×"}`}
+                          title={
+                            speechRate === 0.75
+                              ? "Slower playback active — click for 1×"
+                              : "Normal playback — click for 0.75×"
+                          }
+                          onClick={handleToggleSpeechRate}
+                          className={`rounded-[3px] border px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums transition-colors ${
+                            speechRate === 0.75
+                              ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                              : "border-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                          }`}
+                        >
+                          {speechRate === 0.75 ? "0.75×" : "1×"}
+                        </button>
+                      </div>
+                    )}
+                    {targetLang === "en" && (
                       <button
                         type="button"
-                        disabled={!output || isStreaming}
-                        aria-pressed={isOutputSpeaking}
+                        disabled={outputPracticeDisabled}
+                        aria-pressed={isOutputPracticing}
                         aria-label={
-                          isOutputSpeaking
-                            ? "Stop reading aloud"
-                            : "Listen to output"
+                          isOutputPracticing
+                            ? "Stop shadowing recording and check pronunciation"
+                            : "Practice speaking English output"
                         }
                         title={
-                          isOutputSpeaking
-                            ? "Stop reading aloud"
-                            : "Read output aloud"
+                          isOutputPracticing
+                            ? "Stop and check pronunciation"
+                            : "Shadowing practice (max 15s)"
                         }
-                        onClick={() => handleSpeak("output", output, targetLang)}
+                        onClick={() => void handlePractice("output", output)}
                         className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
-                          isOutputSpeaking
-                            ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                          isOutputPracticing
+                            ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
                             : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
                         }`}
                       >
-                        {isOutputSpeaking ? (
-                          <StopIcon className="h-3.5 w-3.5" />
+                        {isOutputPracticing ? (
+                          <>
+                            <StopIcon className="h-3.5 w-3.5" />
+                            <span className="font-mono text-[11px] leading-none tabular-nums">
+                              {formatDuration(practiceRecordingSec)}
+                            </span>
+                          </>
                         ) : (
-                          <VolumeIcon className="h-3.5 w-3.5" />
+                          <>
+                            <MicIcon className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Practice</span>
+                          </>
                         )}
-                        <span>{isOutputSpeaking ? "Stop" : "Listen"}</span>
                       </button>
-                      <button
-                        type="button"
-                        aria-pressed={speechRate === 0.75}
-                        aria-label={`Playback speed ${speechRate === 0.75 ? "0.75×" : "1×"}. Click to switch to ${speechRate === 0.75 ? "1×" : "0.75×"}`}
-                        title={
-                          speechRate === 0.75
-                            ? "Slower playback active — click for 1×"
-                            : "Normal playback — click for 0.75×"
-                        }
-                        onClick={handleToggleSpeechRate}
-                        className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
-                      >
-                        {speechRate === 0.75 ? "0.75×" : "1×"}
-                      </button>
-                    </>
-                  )}
-                  {targetLang === "en" && (
-                    <button
-                      type="button"
-                      disabled={outputPracticeDisabled}
-                      aria-pressed={isOutputPracticing}
-                      aria-label={
-                        isOutputPracticing
-                          ? "Stop shadowing recording and check pronunciation"
-                          : "Practice speaking English output"
+                    )}
+                    <CopyButton
+                      copied={copied}
+                      disabled={!output}
+                      label={
+                        copied
+                          ? "Copied output"
+                          : task === "translate"
+                            ? "Copy translation"
+                            : "Copy corrected text"
                       }
-                      title={
-                        isOutputPracticing
-                          ? "Stop and check pronunciation"
-                          : "Shadowing practice (max 15s)"
-                      }
-                      onClick={() => void handlePractice("output", output)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
-                        isOutputPracticing
-                          ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
-                          : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
-                      }`}
-                    >
-                      {isOutputPracticing ? (
-                        <>
-                          <StopIcon className="h-3.5 w-3.5" />
-                          <span className="font-mono text-[11px] leading-none tabular-nums">
-                            {formatDuration(practiceRecordingSec)}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <MicIcon className="h-3.5 w-3.5" />
-                          <span className="hidden sm:inline">Practice</span>
-                        </>
-                      )}
-                    </button>
-                  )}
-                  <CopyButton
-                    copied={copied}
-                    disabled={!output}
-                    label={
-                      copied
-                        ? "Copied output"
-                        : task === "translate"
-                          ? "Copy translation"
-                          : "Copy corrected text"
-                    }
-                    onClick={() => void handleCopyPrimary()}
-                  />
-                </div>
+                      onClick={() => void handleCopyPrimary()}
+                    />
+                  </div>
+                )}
 
                 <HeaderHairline status={status} />
               </div>
@@ -3035,37 +3071,14 @@ export function TranslatorConsole({
                       chars
                     </span>
                   </>
-                ) : output.length > 0 ? (
-                  <>
-                    <span className="shrink-0">
-                      <span className="font-mono tabular-nums">
-                        {output.length.toLocaleString()}
-                      </span>
-                      <span className="text-[var(--ink-muted)]"> chars</span>
-                    </span>
-                    <span className="hidden truncate text-[var(--ink-muted)] sm:inline">
-                      {getTelemetrySummary(
-                        task,
-                        direction,
-                        language,
-                        mode,
-                        spokenTone,
-                        politeEnding,
-                      )}
-                    </span>
-                  </>
-                ) : (
-                  <span className="truncate text-[var(--ink-muted)]">
-                    {getTelemetrySummary(
-                      task,
-                      direction,
-                      language,
-                      mode,
-                      spokenTone,
-                      politeEnding,
-                    )}
+                ) : hasOutput ? (
+                  <span className="ml-auto shrink-0 text-[var(--ink-muted)]">
+                    <span className="font-mono tabular-nums">
+                      {output.length.toLocaleString()}
+                    </span>{" "}
+                    chars
                   </span>
-                )}
+                ) : null}
               </div>
             </section>
           </main>
@@ -3084,20 +3097,14 @@ export function TranslatorConsole({
 
         {/* Action and telemetry footer */}
         <footer className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] bg-[var(--bg-rail)] px-4 py-2.5 lg:px-6">
-          <div className="flex min-w-0 items-center gap-2.5 text-xs text-[var(--ink-secondary)]">
-            <span className="truncate font-mono">
-              {meta?.provider ?? "gemini"} · {meta?.model ?? geminiModel}
-            </span>
+          <div className="flex min-w-0 items-center gap-2.5 text-xs text-[var(--ink-muted)]">
             {latencyMs !== null && (
-              <>
-                <span
-                  className="h-3.5 w-px shrink-0 bg-[var(--hairline)]"
-                  aria-hidden="true"
-                />
-                <span className="shrink-0 font-mono tabular-nums">
-                  {latencyMs.toLocaleString()} ms
-                </span>
-              </>
+              <span
+                title={`${meta?.provider ?? "gemini"} · ${meta?.model ?? geminiModel}`}
+                className="shrink-0 font-mono tabular-nums"
+              >
+                {latencyMs.toLocaleString()} ms
+              </span>
             )}
           </div>
 
