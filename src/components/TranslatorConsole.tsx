@@ -38,11 +38,16 @@ import type {
   RegisterMode,
   SpokenTone,
 } from "@/lib/providers/types";
+import type {
+  ExampleSentence,
+  LearningNotesPayload,
+  PhrasingNote,
+  VocabItem,
+} from "@/lib/prompts";
 import { HistoryRail } from "@/components/HistoryRail";
 import {
   PhrasingNotesBarControl,
   PhrasingNotesDrawer,
-  type PhrasingNote,
 } from "@/components/PhrasingNotesShelf";
 import {
   AlertIcon,
@@ -519,7 +524,7 @@ export function TranslatorConsole({
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const [notes, setNotes] = useState<PhrasingNote[] | null>(null);
+  const [notesData, setNotesData] = useState<LearningNotesPayload | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -541,12 +546,13 @@ export function TranslatorConsole({
   const [isRecording, setIsRecording] = useState(false);
   const [liveDictationActive, setLiveDictationActive] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [ttsAvailable, setTtsAvailable] = useState(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const notesAbortRef = useRef<AbortController | null>(null);
   const mediaAbortRef = useRef<AbortController | null>(null);
+  const speakingTokenRef = useRef(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const speechControllerRef = useRef<LiveSpeechController | null>(null);
@@ -663,14 +669,15 @@ export function TranslatorConsole({
 
   function resetNotesState() {
     abortNotesRequest();
-    setNotes(null);
+    setNotesData(null);
     setNotesError(null);
     setNotesOpen(false);
   }
 
   function stopTts() {
+    speakingTokenRef.current += 1;
     stopSpeaking();
-    setIsSpeaking(false);
+    setSpeakingKey(null);
   }
 
   function abortMediaRequest() {
@@ -1143,21 +1150,36 @@ export function TranslatorConsole({
     }
   }
 
-  function handleToggleListen() {
-    if (isSpeaking) {
+  function handleSpeak(key: string, spokenText: string, lang: Language) {
+    if (speakingKey === key) {
       stopTts();
       return;
     }
-    if (!output.trim() || !ttsAvailable) {
+    if (!spokenText.trim() || !ttsAvailable) {
       return;
     }
-    const started = speakText(output, targetLang, {
-      onStart: () => setIsSpeaking(true),
-      onEnd: () => setIsSpeaking(false),
-      onError: () => setIsSpeaking(false),
+    const token = ++speakingTokenRef.current;
+    const started = speakText(spokenText, lang, {
+      onStart: () => {
+        if (speakingTokenRef.current === token) {
+          setSpeakingKey(key);
+        }
+      },
+      onEnd: () => {
+        if (speakingTokenRef.current === token) {
+          setSpeakingKey(null);
+        }
+      },
+      onError: () => {
+        if (speakingTokenRef.current === token) {
+          setSpeakingKey(null);
+        }
+      },
     });
-    if (started) {
-      setIsSpeaking(true);
+    if (started && speakingTokenRef.current === token) {
+      setSpeakingKey(key);
+    } else if (!started && speakingTokenRef.current === token) {
+      setSpeakingKey(null);
     }
   }
 
@@ -1583,7 +1605,7 @@ export function TranslatorConsole({
       });
 
       if (!response.ok) {
-        let message = `Could not load phrasing notes (${response.status}).`;
+        let message = `Could not load learning notes (${response.status}).`;
         let bodyRetryAfter: unknown;
         const contentType = response.headers.get("content-type") ?? "";
         if (contentType.includes("application/json")) {
@@ -1612,17 +1634,29 @@ export function TranslatorConsole({
         return;
       }
 
-      const data = (await response.json()) as { notes?: unknown };
+      const data = (await response.json()) as {
+        notes?: unknown;
+        vocabulary?: unknown;
+        examples?: unknown;
+      };
       if (notesAbortRef.current !== controller) {
         return;
       }
 
-      if (!Array.isArray(data.notes)) {
-        setNotesError("Received an unexpected phrasing notes response.");
+      if (
+        !Array.isArray(data.notes) &&
+        !Array.isArray(data.vocabulary) &&
+        !Array.isArray(data.examples)
+      ) {
+        setNotesError("Received an unexpected learning notes response.");
         return;
       }
 
-      const validNotes: PhrasingNote[] = data.notes
+      const rawNotes = Array.isArray(data.notes) ? data.notes : [];
+      const rawVocab = Array.isArray(data.vocabulary) ? data.vocabulary : [];
+      const rawExamples = Array.isArray(data.examples) ? data.examples : [];
+
+      const validNotes: PhrasingNote[] = rawNotes
         .filter(
           (item): item is Record<string, unknown> =>
             Boolean(item) && typeof item === "object",
@@ -1632,13 +1666,56 @@ export function TranslatorConsole({
             typeof item.phrase === "string" && typeof item.note === "string",
         )
         .map((item) => ({
-          phrase: item.phrase as string,
-          note: item.note as string,
+          phrase: (item.phrase as string).trim(),
+          note: (item.note as string).trim(),
           alternative:
-            typeof item.alternative === "string" ? item.alternative : undefined,
-        }));
+            typeof item.alternative === "string" && item.alternative.trim()
+              ? item.alternative.trim()
+              : undefined,
+        }))
+        .filter((item) => item.phrase && item.note);
 
-      setNotes(validNotes);
+      const validVocabulary: VocabItem[] = rawVocab
+        .filter(
+          (item): item is Record<string, unknown> =>
+            Boolean(item) && typeof item === "object",
+        )
+        .filter(
+          (item) =>
+            typeof item.term === "string" && typeof item.meaning === "string",
+        )
+        .map((item) => ({
+          term: (item.term as string).trim(),
+          pos: typeof item.pos === "string" ? item.pos.trim() : "",
+          meaning: (item.meaning as string).trim(),
+        }))
+        .filter((item) => item.term && item.meaning);
+
+      const validExamples: ExampleSentence[] = rawExamples
+        .filter(
+          (item): item is Record<string, unknown> =>
+            Boolean(item) && typeof item === "object",
+        )
+        .filter(
+          (item) =>
+            typeof item.sentence === "string" &&
+            typeof item.translation === "string",
+        )
+        .map((item) => ({
+          sentence: (item.sentence as string).trim(),
+          translation: (item.translation as string).trim(),
+          context:
+            typeof item.context === "string" && item.context.trim()
+              ? item.context.trim()
+              : undefined,
+        }))
+        .filter((item) => item.sentence && item.translation);
+
+      setNotesData({
+        notes: validNotes,
+        vocabulary: validVocabulary,
+        examples: validExamples,
+      });
       setNotesOpen(true);
       setNotesError(null);
     } catch {
@@ -1791,11 +1868,7 @@ export function TranslatorConsole({
         : "Corrected English";
   const samplePrompts =
     task === "translate" ? TRANSLATE_SAMPLE_PROMPTS : GRAMMAR_SAMPLE_PROMPTS;
-  const notesLabel = task === "translate" ? "Phrasing notes" : "Change notes";
-  const notesEmptyMessage =
-    task === "translate"
-      ? "No notable phrasing adjustments for this translation."
-      : "No grammar issues found — your text already reads naturally.";
+  const isOutputSpeaking = speakingKey === "output";
   const isNearLimit = text.length >= NEAR_LIMIT_CHARS;
   const showEndingControl =
     mode === "spoken" && spokenTone === "polite" && targetLang === "th";
@@ -2023,7 +2096,7 @@ export function TranslatorConsole({
               <span>History</span>
               {history.length > 0 && (
                 <span
-                  className={`rounded-[3px] px-1 py-0.5 font-mono text-[10px] leading-none tabular-nums ${
+                  className={`rounded-[3px] px-1 py-0.5 font-mono text-[11px] leading-none tabular-nums ${
                     historyOpen
                       ? "bg-[var(--bg-surface)] text-[var(--accent)]"
                       : "bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
@@ -2045,7 +2118,7 @@ export function TranslatorConsole({
           >
             <WifiOffIcon className="h-3.5 w-3.5 shrink-0" />
             <span>
-              You are offline. Reconnect to translate or load phrasing notes.
+              You are offline. Reconnect to translate or load learning notes.
             </span>
           </div>
         )}
@@ -2369,26 +2442,30 @@ export function TranslatorConsole({
                     <button
                       type="button"
                       disabled={!output || isStreaming}
-                      aria-pressed={isSpeaking}
+                      aria-pressed={isOutputSpeaking}
                       aria-label={
-                        isSpeaking ? "Stop reading aloud" : "Listen to output"
+                        isOutputSpeaking
+                          ? "Stop reading aloud"
+                          : "Listen to output"
                       }
                       title={
-                        isSpeaking ? "Stop reading aloud" : "Read output aloud"
+                        isOutputSpeaking
+                          ? "Stop reading aloud"
+                          : "Read output aloud"
                       }
-                      onClick={handleToggleListen}
+                      onClick={() => handleSpeak("output", output, targetLang)}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
-                        isSpeaking
+                        isOutputSpeaking
                           ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
                           : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
                       }`}
                     >
-                      {isSpeaking ? (
+                      {isOutputSpeaking ? (
                         <StopIcon className="h-3.5 w-3.5" />
                       ) : (
                         <VolumeIcon className="h-3.5 w-3.5" />
                       )}
-                      <span>{isSpeaking ? "Stop" : "Listen"}</span>
+                      <span>{isOutputSpeaking ? "Stop" : "Listen"}</span>
                     </button>
                   )}
                   <CopyButton
@@ -2426,13 +2503,16 @@ export function TranslatorConsole({
               </div>
               {showNotesShelf && (
                 <PhrasingNotesDrawer
-                  notes={notes}
+                  data={notesData}
                   loading={notesLoading}
                   error={notesError}
                   open={notesOpen}
                   disabled={notesDisabled}
-                  label={notesLabel}
-                  emptyMessage={notesEmptyMessage}
+                  task={task}
+                  targetLang={targetLang}
+                  ttsAvailable={ttsAvailable}
+                  speakingKey={speakingKey}
+                  onSpeak={handleSpeak}
                   onRequest={() => void handleRequestNotes()}
                   onUseAlternative={handleUseAlternative}
                 />
@@ -2442,12 +2522,11 @@ export function TranslatorConsole({
                 {showNotesShelf ? (
                   <>
                     <PhrasingNotesBarControl
-                      notes={notes}
+                      data={notesData}
                       loading={notesLoading}
                       error={notesError}
                       open={notesOpen}
                       disabled={notesDisabled}
-                      label={notesLabel}
                       onRequest={() => void handleRequestNotes()}
                       onToggle={() => setNotesOpen((prev) => !prev)}
                     />
