@@ -25,7 +25,7 @@ Generic machine translators flatten Thai and English tone into stiff, literal ph
 - **Image OCR input:** Upload, drag-and-drop, or paste a screenshot (`Ctrl+V`) directly into the source pane; images are compressed client-side and extracted into editable text via Gemini multimodal OCR (`POST /api/extract-image`).
 - **Real-time Voice + Listen (TTS):** Speak Thai, English, or mixed Thai–English code-switching with live word-by-word preview (`SpeechRecognition`) followed by Gemini audio polish on stop (`POST /api/transcribe`), and read any output aloud with browser **Listen** (`speechSynthesis`).
 - **Streaming & instant cancellation:** NDJSON `ReadableStream` responses with `AbortController` cancellation whenever you edit, switch modes, or click **Stop**.
-- **On-demand Phrasing & Change notes:** Request 1–3 concise explanations or one-click alternative phrasings (`POST /api/notes`) without cluttering the main output.
+- **On-demand Learning notes:** One click loads a tabbed inline drawer (`POST /api/notes`) with **Phrasing / Changes** (with one-click alternatives), **Vocabulary** (with parts of speech, translations, and Listen playback), and **Native Examples** (real sentences native speakers actually use, with usage context and Listen playback).
 - **Local history & resilience:** Client-side `localStorage` history rail, automatic Thai/English script detection, `Ctrl+Enter` shortcut, offline notice, and per-IP sliding-window rate limiting (`HTTP 429` + live retry countdown).
 
 ## Architecture
@@ -115,7 +115,7 @@ src/
     api/
       translate/route.ts        POST /api/translate (NDJSON streaming)
       grammar/route.ts          POST /api/grammar (NDJSON streaming EN/TH proofreading)
-      notes/route.ts            POST /api/notes (on-demand 1–3 phrasing/change notes)
+      notes/route.ts            POST /api/notes (phrasing/change notes, vocab + POS, native examples)
       extract-image/route.ts    POST /api/extract-image (Gemini multimodal OCR)
       transcribe/route.ts       POST /api/transcribe (Gemini multimodal speech-to-text)
     globals.css                 Tailwind v4 tokens & line-form stream animations
