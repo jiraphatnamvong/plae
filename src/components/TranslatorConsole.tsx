@@ -25,7 +25,8 @@ import {
   hasAudibleAudio,
   isTtsSupported,
   pickAudioMimeType,
-  speakText,
+  setActiveAudioRate,
+  speakTextWithAi,
   startLiveSpeechRecognition,
   stopSpeaking,
   type LiveSpeechController,
@@ -707,10 +708,11 @@ export function TranslatorConsole({
   }
 
   function handleToggleSpeechRate() {
-    if (speakingKey !== null) {
+    const nextRate: SpeechRate = speechRate === 1 ? 0.75 : 1;
+    setSpeechRate(nextRate);
+    if (speakingKey !== null && !setActiveAudioRate(nextRate)) {
       stopTts();
     }
-    setSpeechRate((prev) => (prev === 1 ? 0.75 : 1));
   }
 
   function abortPracticeRequest() {
@@ -1510,10 +1512,15 @@ export function TranslatorConsole({
       return;
     }
     const token = ++speakingTokenRef.current;
-    const started = speakText(
+    const started = speakTextWithAi(
       spokenText,
       lang,
       {
+        onLoading: () => {
+          if (speakingTokenRef.current === token) {
+            setSpeakingKey(key);
+          }
+        },
         onStart: () => {
           if (speakingTokenRef.current === token) {
             setSpeakingKey(key);
@@ -1528,6 +1535,9 @@ export function TranslatorConsole({
           if (speakingTokenRef.current === token) {
             setSpeakingKey(null);
           }
+        },
+        onRateLimit: (seconds) => {
+          startRetryCountdown(seconds);
         },
       },
       speechRate,

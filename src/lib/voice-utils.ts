@@ -2,10 +2,16 @@ import type { Language } from "./providers/types";
 
 export const MAX_RECORDING_SEC = 60;
 export const MAX_PRACTICE_SEC = 15;
+export const MAX_AI_TTS_CHARS = 500;
 export type SpeechRate = 0.75 | 1;
 
+const MAX_AUDIO_CACHE_ENTRIES = 25;
+
+const PREFERRED_MALE_EN_VOICE_PATTERN =
+  /guy|andrew|brian|christopher|google uk english male|daniel|mark|david|alex|male/i;
 const PREFERRED_EN_VOICE_PATTERN =
   /natural|neural|google us english|google uk english|aria|jenny|guy|samantha|online/i;
+const PREFERRED_MALE_TH_VOICE_PATTERN = /niwat|pattara|male/i;
 const PREFERRED_TH_VOICE_PATTERN =
   /natural|neural|premwadee|niwat|google|online/i;
 
@@ -92,11 +98,18 @@ export function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function isTtsSupported(): boolean {
+export function isBrowserSpeechSynthesisSupported(): boolean {
   return (
     typeof window !== "undefined" &&
     typeof window.speechSynthesis !== "undefined" &&
     typeof SpeechSynthesisUtterance !== "undefined"
+  );
+}
+
+export function isTtsSupported(): boolean {
+  return (
+    isBrowserSpeechSynthesisSupported() ||
+    (typeof window !== "undefined" && typeof Audio !== "undefined")
   );
 }
 
@@ -243,8 +256,54 @@ export function startLiveSpeechRecognition(
   };
 }
 
+const ttsAudioCache = new Map<string, string>();
+let activeAudio: HTMLAudioElement | null = null;
+let activeTtsAbort: AbortController | null = null;
+
+function rememberAudioUrl(cacheKey: string, url: string): void {
+  if (ttsAudioCache.has(cacheKey)) {
+    const existing = ttsAudioCache.get(cacheKey)!;
+    ttsAudioCache.delete(cacheKey);
+    if (existing !== url) {
+      URL.revokeObjectURL(existing);
+    }
+  }
+  ttsAudioCache.set(cacheKey, url);
+  while (ttsAudioCache.size > MAX_AUDIO_CACHE_ENTRIES) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    const oldestUrl = ttsAudioCache.get(oldestKey);
+    ttsAudioCache.delete(oldestKey);
+    if (oldestUrl) {
+      URL.revokeObjectURL(oldestUrl);
+    }
+  }
+}
+
+export function setActiveAudioRate(rate: SpeechRate): boolean {
+  if (!activeAudio) {
+    return false;
+  }
+  activeAudio.playbackRate = rate;
+  return true;
+}
+
 export function stopSpeaking(): void {
-  if (isTtsSupported()) {
+  if (activeTtsAbort) {
+    activeTtsAbort.abort();
+    activeTtsAbort = null;
+  }
+  if (activeAudio) {
+    activeAudio.onplay = null;
+    activeAudio.onended = null;
+    activeAudio.onerror = null;
+    activeAudio.pause();
+    activeAudio.currentTime = 0;
+    activeAudio = null;
+  }
+  if (isBrowserSpeechSynthesisSupported()) {
     window.speechSynthesis.cancel();
   }
 }
@@ -264,8 +323,15 @@ function pickBestVoice(
       const isEnUs = tag === "en-us" || tag.startsWith("en-us-");
       const isEnGb = tag === "en-gb" || tag.startsWith("en-gb-");
       const isPreferred = PREFERRED_EN_VOICE_PATTERN.test(voice.name);
+      const isMale = PREFERRED_MALE_EN_VOICE_PATTERN.test(voice.name);
 
-      if (isEnUs && isPreferred) {
+      if (isEnUs && isPreferred && isMale) {
+        score = 8;
+      } else if (isEnGb && isPreferred && isMale) {
+        score = 7;
+      } else if (isEnUs && isMale) {
+        score = 6;
+      } else if (isEnUs && isPreferred) {
         score = 5;
       } else if (isEnGb && isPreferred) {
         score = 4;
@@ -279,8 +345,13 @@ function pickBestVoice(
     } else {
       const isThTh = tag === "th-th" || tag.startsWith("th-th-");
       const isPreferred = PREFERRED_TH_VOICE_PATTERN.test(voice.name);
+      const isMale = PREFERRED_MALE_TH_VOICE_PATTERN.test(voice.name);
 
-      if (isThTh && isPreferred) {
+      if (isThTh && isPreferred && isMale) {
+        score = 5;
+      } else if (isThTh && isMale) {
+        score = 4;
+      } else if (isThTh && isPreferred) {
         score = 3;
       } else if (tag === "th-th") {
         score = 2;
@@ -304,7 +375,7 @@ export function speakText(
   callbacks: { onStart?: () => void; onEnd?: () => void; onError?: () => void },
   rate: SpeechRate = 1,
 ): boolean {
-  if (!isTtsSupported() || !text.trim()) {
+  if (!isBrowserSpeechSynthesisSupported() || !text.trim()) {
     return false;
   }
 
@@ -330,5 +401,170 @@ export function speakText(
   utterance.onerror = () => callbacks.onError?.();
 
   window.speechSynthesis.speak(utterance);
+  return true;
+}
+
+function playCachedAudioUrl(
+  url: string,
+  rate: SpeechRate,
+  callbacks: {
+    onStart?: () => void;
+    onEnd?: () => void;
+    onError?: () => void;
+  },
+): void {
+  const audio = new Audio(url);
+  audio.playbackRate = rate;
+  if ("preservesPitch" in audio) {
+    audio.preservesPitch = true;
+  }
+  activeAudio = audio;
+
+  audio.onplay = () => {
+    if (activeAudio === audio) {
+      callbacks.onStart?.();
+    }
+  };
+  audio.onended = () => {
+    if (activeAudio === audio) {
+      activeAudio = null;
+      callbacks.onEnd?.();
+    }
+  };
+  audio.onerror = () => {
+    if (activeAudio === audio) {
+      activeAudio = null;
+      callbacks.onError?.();
+    }
+  };
+
+  void audio.play().catch(() => {
+    if (activeAudio === audio) {
+      activeAudio = null;
+      callbacks.onError?.();
+    }
+  });
+}
+
+export function speakTextWithAi(
+  text: string,
+  lang: Language,
+  callbacks: {
+    onLoading?: () => void;
+    onStart?: () => void;
+    onEnd?: () => void;
+    onError?: () => void;
+    onRateLimit?: (retryAfterSec: number) => void;
+  },
+  rate: SpeechRate = 1,
+): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || !isTtsSupported()) {
+    return false;
+  }
+
+  stopSpeaking();
+
+  const canUseAi =
+    typeof Audio !== "undefined" &&
+    trimmed.length <= MAX_AI_TTS_CHARS &&
+    (typeof navigator === "undefined" || navigator.onLine !== false);
+
+  if (!canUseAi) {
+    return speakText(trimmed, lang, callbacks, rate);
+  }
+
+  const cacheKey = `${lang}:${trimmed}`;
+  const cachedUrl = ttsAudioCache.get(cacheKey);
+  if (cachedUrl) {
+    ttsAudioCache.delete(cacheKey);
+    ttsAudioCache.set(cacheKey, cachedUrl);
+    playCachedAudioUrl(cachedUrl, rate, {
+      onStart: callbacks.onStart,
+      onEnd: callbacks.onEnd,
+      onError: () => {
+        ttsAudioCache.delete(cacheKey);
+        URL.revokeObjectURL(cachedUrl);
+        if (!speakText(trimmed, lang, callbacks, rate)) {
+          callbacks.onError?.();
+        }
+      },
+    });
+    return true;
+  }
+
+  const controller = new AbortController();
+  activeTtsAbort = controller;
+  callbacks.onLoading?.();
+
+  void (async () => {
+    try {
+      const response = await fetch("/api/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: trimmed, lang }),
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted || activeTtsAbort !== controller) {
+        return;
+      }
+
+      if (response.status === 429) {
+        activeTtsAbort = null;
+        const header = response.headers.get("Retry-After");
+        const parsed = header ? Number(header.trim()) : 15;
+        callbacks.onRateLimit?.(
+          Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : 15,
+        );
+        if (!speakText(trimmed, lang, callbacks, rate)) {
+          callbacks.onEnd?.();
+        }
+        return;
+      }
+
+      if (!response.ok) {
+        activeTtsAbort = null;
+        if (!speakText(trimmed, lang, callbacks, rate)) {
+          callbacks.onError?.();
+        }
+        return;
+      }
+
+      const blob = await response.blob();
+      if (controller.signal.aborted || activeTtsAbort !== controller) {
+        return;
+      }
+      activeTtsAbort = null;
+
+      if (blob.size < 64) {
+        if (!speakText(trimmed, lang, callbacks, rate)) {
+          callbacks.onError?.();
+        }
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(blob);
+      rememberAudioUrl(cacheKey, objectUrl);
+      playCachedAudioUrl(objectUrl, rate, {
+        onStart: callbacks.onStart,
+        onEnd: callbacks.onEnd,
+        onError: () => {
+          if (!speakText(trimmed, lang, callbacks, rate)) {
+            callbacks.onError?.();
+          }
+        },
+      });
+    } catch {
+      if (controller.signal.aborted || activeTtsAbort !== controller) {
+        return;
+      }
+      activeTtsAbort = null;
+      if (!speakText(trimmed, lang, callbacks, rate)) {
+        callbacks.onError?.();
+      }
+    }
+  })();
+
   return true;
 }

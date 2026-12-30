@@ -23,7 +23,7 @@ Generic machine translators flatten Thai and English tone into stiff, literal ph
 - **Translate & Grammar modes:** Switch seamlessly between **Translate** (TH ↔ EN) and **Grammar** (English & Thai proofreading) while keeping your current draft intact.
 - **2×2 Register & Tone matrix:** Pick **Written (ภาษาเขียน)** or **Spoken (ภาษาพูด)**, then refine with **Polite** or **Casual** — plus explicit `Neutral` / `ครับ` / `ค่ะ` endings when targeting Spoken Polite Thai (with strict `ค่ะ` vs `คะ` accuracy).
 - **Image OCR input:** Upload, drag-and-drop, or paste a screenshot (`Ctrl+V`) directly into the source pane; images are compressed client-side and extracted into editable text via Gemini multimodal OCR (`POST /api/extract-image`).
-- **Real-time Voice + Listen (TTS):** Speak Thai, English, or mixed Thai–English code-switching with live word-by-word preview (`SpeechRecognition`) followed by Gemini audio polish on stop (`POST /api/transcribe`), and read any output aloud with browser **Listen** (`speechSynthesis`), natural OS voice ranking, and a `1× / 0.75×` speed toggle.
+- **Real-time Voice + AI Male Listen (TTS):** Speak Thai, English, or mixed Thai–English code-switching with live word-by-word preview (`SpeechRecognition`) followed by Gemini audio polish on stop (`POST /api/transcribe`), and read source, output, vocab, or examples aloud with Gemini male TTS (`POST /api/speak`, `Charon` voice on `gemini-3.8-flash-lite-tts`), client-side replay caching, live `1× / 0.75×` playback speed, and automatic browser `speechSynthesis` fallback for long text (> 500 chars) or offline use.
 - **Pronunciation Coach (Shadowing):** Click **Practice** on any English output or English native example (up to 15 seconds) to record yourself speaking; Gemini multimodal audio (`POST /api/pronunciation`) transcribes what it actually heard and gives a verdict (`Clear`, `Minor tweaks`, or `Try again`) plus concrete tips tailored for Thai speakers (final consonant clusters, `th`, `r/l`, vowel length, word stress) with per-word **Listen** playback.
 - **Streaming & instant cancellation:** NDJSON `ReadableStream` responses with `AbortController` cancellation whenever you edit, switch modes, or click **Stop**.
 - **On-demand Learning notes:** One click loads a tabbed inline drawer (`POST /api/notes`) with **Phrasing / Changes** (with one-click alternatives), **Vocabulary** (with parts of speech, translations, English IPA + plain syllable stress, and Listen playback), and **Native Examples** (real sentences native speakers actually use, with usage context, Listen, and English Practice shadowing).
@@ -46,15 +46,16 @@ flowchart LR
         O["POST /api/extract-image"]
         V["POST /api/transcribe"]
         P["POST /api/pronunciation"]
+        S["POST /api/speak<br/>(Gemini TTS · Charon)"]
         RL["Sliding-Window Rate Limiter"]
     end
 
-    UI --> T & G & N
+    UI --> T & G & N & S
     Img --> O
     Mic --> V & P
-    T & G & N & O & V & P --> RL
+    T & G & N & O & V & P & S --> RL
     T & G --> Adapter["TranslatorProvider<br/>(GeminiProvider)"]
-    Adapter & N & O & V & P --> Gemini["Gemini API<br/>(gemini-3.5-flash-lite)"]
+    Adapter & N & O & V & P & S --> Gemini["Gemini API<br/>(3.5-flash-lite + 3.8-flash-lite-tts)"]
 ```
 
 ## Engineering Highlights
@@ -119,6 +120,7 @@ src/
       grammar/route.ts          POST /api/grammar (NDJSON streaming EN/TH proofreading)
       notes/route.ts            POST /api/notes (phrasing/change notes, vocab + IPA/stress, native examples)
       pronunciation/route.ts    POST /api/pronunciation (Gemini audio shadowing coach)
+      speak/route.ts            POST /api/speak (Gemini male TTS with PCM-to-WAV wrapping)
       extract-image/route.ts    POST /api/extract-image (Gemini multimodal OCR)
       transcribe/route.ts       POST /api/transcribe (Gemini multimodal speech-to-text)
     globals.css                 Tailwind v4 tokens & line-form stream animations
