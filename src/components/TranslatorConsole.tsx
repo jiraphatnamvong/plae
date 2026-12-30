@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -9,6 +10,7 @@ import {
   type DragEvent,
 } from "react";
 import { detectDirection } from "@/lib/detect-language";
+import { computeInlineDiff, type DiffSegment } from "@/lib/diff-utils";
 import {
   clearHistory,
   loadHistory,
@@ -62,6 +64,7 @@ import {
   ClearIcon,
   ClockIcon,
   CopyIcon,
+  DiffIcon,
   ImageIcon,
   MicIcon,
   SendIcon,
@@ -146,18 +149,18 @@ const TRANSLATE_SAMPLE_PROMPTS: readonly SamplePrompt[] = [
 
 const GRAMMAR_SAMPLE_PROMPTS: readonly SamplePrompt[] = [
   {
+    id: "polish-en-spoken",
+    label: "Stiff spoken EN",
+    text: "I want to ask if you have free time tomorrow because I want to discuss the project with you.",
+  },
+  {
     id: "grammar-en-email",
     label: "English email",
     text: "I am write to inform you that our team already finish the prototype yesterday. Please kindly check the attach report and let me know if you have any feedbacks.",
   },
   {
-    id: "grammar-en-chat",
-    label: "English chat",
-    text: "Sorry I late for the meeting today, the traffic very jam near Siam. Can we start now?",
-  },
-  {
     id: "grammar-th-spelling",
-    label: "Thai spelling",
+    label: "Thai polish",
     text: "ขออนุญาติส่งไฟล์สรุปงานให้ดูนะค่ะ รบกวนช่วยเช็กตัวเลขให้หน่อยได้ไหมค่ะ ถ้ามีตรงไหนต้องแก้บอกได้เลยคะ",
   },
 ];
@@ -202,30 +205,30 @@ function getRegisterGuide(
     if (targetIsThai) {
       if (mode === "written") {
         return spokenTone === "casual"
-          ? "Grammar check (Written Thai · Casual) — fixes spelling and phrasing in approachable written Thai without ครับ/ค่ะ."
-          : "Grammar check (Written Thai · Polite) — fixes spelling, tone marks, and polished formal phrasing without ครับ/ค่ะ.";
+          ? "Polish (Written Thai · Casual) — fixes spelling and smooths phrasing into approachable written Thai without ครับ/ค่ะ."
+          : "Polish (Written Thai · Polite) — fixes spelling, tone marks, and refines prose into polished formal Thai without ครับ/ค่ะ.";
       }
       if (spokenTone === "casual") {
-        return "Grammar check (Spoken Thai · Casual) — fixes spelling and phrasing in relaxed everyday Thai without ครับ/ค่ะ.";
+        return "Polish (Spoken Thai · Casual) — reshapes phrasing into relaxed everyday Thai speech without ครับ/ค่ะ.";
       }
       if (politeEnding === "krub") {
-        return "Grammar check (Spoken Thai · Polite · ครับ) — fixes spelling and phrasing with natural ครับ endings.";
+        return "Polish (Spoken Thai · Polite · ครับ) — reshapes phrasing into natural spoken Thai with ครับ endings.";
       }
       if (politeEnding === "ka") {
-        return "Grammar check (Spoken Thai · Polite · ค่ะ) — fixes spelling and ค่ะ/คะ accuracy in polite spoken Thai.";
+        return "Polish (Spoken Thai · Polite · ค่ะ) — reshapes phrasing with accurate ค่ะ/คะ in polite spoken Thai.";
       }
-      return "Grammar check (Spoken Thai · Polite · Neutral) — fixes spelling and phrasing without gendered ครับ/ค่ะ.";
+      return "Polish (Spoken Thai · Polite · Neutral) — reshapes phrasing into polite spoken Thai without gendered ครับ/ค่ะ.";
     }
 
     if (mode === "written") {
       return spokenTone === "casual"
-        ? "Grammar check (Written English · Casual) — fixes grammar in clear, approachable written English for team notes or posts."
-        : "Grammar check (Written English · Polite) — fixes grammar, tense, articles, and phrasing for polished formal prose.";
+        ? "Polish (Written English · Casual) — fixes errors and upgrades stiff wording into crisp, natural written English for team notes or posts."
+        : "Polish (Written English · Polite) — fixes errors and refines wordy or literal phrasing into concise, professional prose.";
     }
     if (spokenTone === "casual") {
-      return "Grammar check (Spoken English · Casual) — fixes grammar while keeping a relaxed, friend-to-friend tone.";
+      return "Polish (Spoken English · Casual) — upgrades stiff or textbook phrasing into relaxed, idiomatic everyday spoken English.";
     }
-    return "Grammar check (Spoken English · Polite) — fixes grammar while keeping warm, conversational phrasing.";
+    return "Polish (Spoken English · Polite) — upgrades stiff phrasing into warm, courteous, natural spoken English.";
   }
 
   if (targetIsThai) {
@@ -518,6 +521,8 @@ export function TranslatorConsole({
   const [meta, setMeta] = useState<StreamMeta | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
+  const [polishedFromText, setPolishedFromText] = useState<string | null>(null);
 
   const [notesData, setNotesData] = useState<LearningNotesPayload | null>(null);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -1600,6 +1605,8 @@ export function TranslatorConsole({
     setError(null);
     setMeta(null);
     setLatencyMs(null);
+    setShowDiff(false);
+    setPolishedFromText(null);
     lastRunRef.current = null;
     setStatus("idle");
   }
@@ -1831,6 +1838,8 @@ export function TranslatorConsole({
     setError(null);
     setMeta(null);
     setLatencyMs(null);
+    setShowDiff(false);
+    setPolishedFromText(null);
     setAutoDetect(true);
     lastRunRef.current = null;
     setStatus("idle");
@@ -1870,6 +1879,8 @@ export function TranslatorConsole({
     setMeta({ provider: entry.provider, model: entry.model });
     setLatencyMs(null);
     setError(null);
+    setShowDiff(false);
+    setPolishedFromText(restoredTask === "grammar" ? entry.text.trim() : null);
     setStatus("done");
     setActiveHistoryId(entry.id);
 
@@ -2168,6 +2179,8 @@ export function TranslatorConsole({
     setOutput("");
     setMeta(null);
     setLatencyMs(null);
+    setShowDiff(false);
+    setPolishedFromText(task === "grammar" ? trimmed : null);
     setStatus("streaming");
 
     await runTextStream({
@@ -2249,8 +2262,8 @@ export function TranslatorConsole({
         ? "Thai"
         : "English"
       : targetLang === "th"
-        ? "Corrected Thai"
-        : "Corrected English";
+        ? "Polished Thai"
+        : "Polished English";
   const samplePrompts =
     task === "translate" ? TRANSLATE_SAMPLE_PROMPTS : GRAMMAR_SAMPLE_PROMPTS;
   const hasSourceText = text.trim().length > 0;
@@ -2262,6 +2275,17 @@ export function TranslatorConsole({
     mode === "spoken" && spokenTone === "polite" && targetLang === "th";
   const isStreaming = status === "streaming";
   const showTargetActions = hasOutput && !isStreaming;
+  const canShowDiff =
+    task === "grammar" &&
+    showTargetActions &&
+    polishedFromText !== null &&
+    polishedFromText.trim() !== output.trim();
+  const diffSegments = useMemo<DiffSegment[] | null>(() => {
+    if (!showDiff || !canShowDiff || polishedFromText === null) {
+      return null;
+    }
+    return computeInlineDiff(polishedFromText, output, targetLang);
+  }, [showDiff, canShowDiff, polishedFromText, output, targetLang]);
   const showTargetStatus = status !== "idle" || hasOutput;
   const sourceListenDisabled =
     isRecording || practiceRecording || mediaBusy !== null;
@@ -2324,7 +2348,7 @@ export function TranslatorConsole({
               {(
                 [
                   ["translate", "Translate"],
-                  ["grammar", "Grammar"],
+                  ["grammar", "Polish"],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -2729,8 +2753,8 @@ export function TranslatorConsole({
                       ? "Type or paste Thai text or a screenshot, or use Voice…"
                       : "Type or paste English text or a screenshot, or use Voice…"
                     : sourceLang === "th"
-                      ? "Type or paste Thai text or a screenshot to check grammar…"
-                      : "Type or paste English text or a screenshot to check grammar…"
+                      ? "Type or paste Thai text or a screenshot to polish…"
+                      : "Type or paste English text or a screenshot to polish…"
                 }
                 className="min-h-[220px] w-full flex-1 resize-none bg-transparent px-4 py-4 text-[17px] leading-[1.78] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none lg:min-h-[340px] lg:px-5"
               />
@@ -2847,7 +2871,7 @@ export function TranslatorConsole({
                     Enter
                   </kbd>
                   <span>
-                    {task === "translate" ? "to translate" : "to check"}
+                    {task === "translate" ? "to translate" : "to polish"}
                   </span>
                 </span>
               </div>
@@ -2858,7 +2882,7 @@ export function TranslatorConsole({
               aria-label={
                 task === "translate"
                   ? "Translation output pane"
-                  : "Corrected text pane"
+                  : "Polished text pane"
               }
               className="flex min-w-0 flex-col bg-[var(--bg-surface)]"
             >
@@ -2876,7 +2900,7 @@ export function TranslatorConsole({
                       <StatusIndicator
                         status={status}
                         doneLabel={
-                          task === "translate" ? "Translated" : "Corrected"
+                          task === "translate" ? "Translated" : "Polished"
                         }
                       />
                     </>
@@ -2885,6 +2909,31 @@ export function TranslatorConsole({
 
                 {showTargetActions && (
                   <div className="flex shrink-0 items-center gap-1">
+                    {canShowDiff && (
+                      <button
+                        type="button"
+                        aria-pressed={showDiff}
+                        aria-label={
+                          showDiff
+                            ? "Hide inline changes"
+                            : "Compare changes against original draft"
+                        }
+                        title={
+                          showDiff
+                            ? "Showing word-level changes — click for clean text"
+                            : "Compare against your original draft"
+                        }
+                        onClick={() => setShowDiff((prev) => !prev)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
+                          showDiff
+                            ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                            : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                        }`}
+                      >
+                        <DiffIcon className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Diff</span>
+                      </button>
+                    )}
                     {ttsAvailable && (
                       <div className="inline-flex shrink-0 items-center">
                         <button
@@ -2987,7 +3036,7 @@ export function TranslatorConsole({
                           ? "Copied output"
                           : task === "translate"
                             ? "Copy translation"
-                            : "Copy corrected text"
+                            : "Copy polished text"
                       }
                       onClick={() => void handleCopyPrimary()}
                     />
@@ -3000,6 +3049,7 @@ export function TranslatorConsole({
               <div className="flex min-h-[220px] flex-1 flex-col overflow-auto px-4 py-4 lg:min-h-[340px] lg:px-5">
                 <ProviderTrackBody
                   output={output}
+                  diffSegments={diffSegments}
                   status={status}
                   error={error}
                   lang={targetLang}
@@ -3137,7 +3187,7 @@ export function TranslatorConsole({
               className="inline-flex items-center gap-2 rounded-[4px] bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--accent-disabled-bg)] disabled:text-[var(--accent-disabled-ink)] disabled:opacity-100 disabled:hover:bg-[var(--accent-disabled-bg)]"
             >
               <SendIcon className="h-3.5 w-3.5" />
-              <span>{task === "translate" ? "Translate" : "Check grammar"}</span>
+              <span>{task === "translate" ? "Translate" : "Polish"}</span>
             </button>
           </div>
         </footer>
@@ -3181,12 +3231,14 @@ function CopyButton({
 
 function ProviderTrackBody({
   output,
+  diffSegments,
   status,
   error,
   lang,
   placeholder,
 }: {
   output: string;
+  diffSegments?: DiffSegment[] | null;
   status: ConsoleStatus;
   error: string | null;
   lang: Language;
@@ -3210,7 +3262,33 @@ function ProviderTrackBody({
             className="whitespace-pre-wrap break-words text-[17px] leading-[1.78] text-[var(--ink-primary)]"
             lang={lang}
           >
-            {output}
+            {diffSegments ? (
+              diffSegments.map((segment, index) => {
+                if (segment.type === "removed") {
+                  return (
+                    <del
+                      key={index}
+                      className="rounded-[2px] bg-[var(--danger-bg)] px-0.5 text-[var(--danger)] line-through decoration-[var(--danger)]/60"
+                    >
+                      {segment.text}
+                    </del>
+                  );
+                }
+                if (segment.type === "added") {
+                  return (
+                    <ins
+                      key={index}
+                      className="rounded-[2px] bg-[var(--accent-tint)] px-0.5 text-[var(--accent)] no-underline"
+                    >
+                      {segment.text}
+                    </ins>
+                  );
+                }
+                return <span key={index}>{segment.text}</span>;
+              })
+            ) : (
+              output
+            )}
             {status === "streaming" && (
               <span
                 className="stream-cursor ml-0.5 inline-block h-[1.05em] w-[2px] animate-pulse bg-[var(--accent)] align-[-0.15em]"

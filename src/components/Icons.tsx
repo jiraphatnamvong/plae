@@ -154,3 +154,13 @@ export function VolumeIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function DiffIcon(props: IconProps) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M8 2.5v4.5" />
+      <path d="M5.75 4.75h4.5" />
+      <path d="M5.75 11.75h4.5" />
+    </svg>
+  );
+}

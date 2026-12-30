@@ -25,7 +25,7 @@ function formatDirectionTag(entry: HistoryEntry): string {
   if (entry.task === "grammar") {
     const lang =
       entry.language ?? (entry.direction === "th-to-en" ? "th" : "en");
-    return `${lang.toUpperCase()} · Grammar · ${style}`;
+    return `${lang.toUpperCase()} · Polish · ${style}`;
   }
   const dir = entry.direction === "th-to-en" ? "TH→EN" : "EN→TH";
   return `${dir} · ${style}`;

@@ -20,7 +20,7 @@ Generic machine translators flatten Thai and English tone into stiff, literal ph
 
 ## Key Features
 
-- **Translate & Grammar modes:** Switch seamlessly between **Translate** (TH ↔ EN) and **Grammar** (English & Thai proofreading) while keeping your current draft intact.
+- **Translate & Polish modes:** Switch seamlessly between **Translate** (TH ↔ EN) and **Polish** (English & Thai natural-phrasing improvement that fixes errors *and* upgrades stiff textbook wording into native phrasing for the selected register, with an inline word-level **Diff** toggle) while keeping your current draft intact.
 - **2×2 Register & Tone matrix:** Pick **Written (ภาษาเขียน)** or **Spoken (ภาษาพูด)**, then refine with **Polite** or **Casual** — plus explicit `Neutral` / `ครับ` / `ค่ะ` endings when targeting Spoken Polite Thai (with strict `ค่ะ` vs `คะ` accuracy).
 - **Image OCR input:** Upload, drag-and-drop, or paste a screenshot (`Ctrl+V`) directly into the source pane; images are compressed client-side and extracted into editable text via Gemini multimodal OCR (`POST /api/extract-image`).
 - **Real-time Voice + AI Male Listen (TTS):** Speak Thai, English, or mixed Thai–English code-switching with live word-by-word preview (`SpeechRecognition`) followed by Gemini audio polish on stop (`POST /api/transcribe`), and read source, output, vocab, or examples aloud with Gemini male TTS (`POST /api/speak`, `Charon` voice on `gemini-3.8-flash-lite-tts`), client-side replay caching, live `1× / 0.75×` playback speed, and automatic browser `speechSynthesis` fallback for long text (> 500 chars) or offline use.
@@ -136,6 +136,7 @@ src/
     api-helpers.ts              Shared validation, error classification, secret redaction
     prompts.ts                  20 register/tone prompt buckets + notes prompts
     detect-language.ts          Thai vs English script auto-detection
+    diff-utils.ts               Lightweight LCS inline word diff (English & Thai Intl.Segmenter)
     image-utils.ts              Client-side canvas resize & JPEG compression
     voice-utils.ts              Live SpeechRecognition, MediaRecorder, silence check, TTS
     history.ts                  localStorage history persistence

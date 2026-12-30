@@ -139,7 +139,7 @@ export function PhrasingNotesDrawer({
   const phrasingEmptyMessage =
     task === "translate"
       ? "No notable phrasing adjustments for this translation."
-      : "No grammar issues found — your text already reads naturally.";
+      : "Your text already sounds natural for this register.";
 
   const tabs: readonly { id: NotesTab; label: string; count: number }[] = [
     {
