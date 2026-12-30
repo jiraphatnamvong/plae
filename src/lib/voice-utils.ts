@@ -1,6 +1,13 @@
 import type { Language } from "./providers/types";
 
 export const MAX_RECORDING_SEC = 60;
+export const MAX_PRACTICE_SEC = 15;
+export type SpeechRate = 0.75 | 1;
+
+const PREFERRED_EN_VOICE_PATTERN =
+  /natural|neural|google us english|google uk english|aria|jenny|guy|samantha|online/i;
+const PREFERRED_TH_VOICE_PATTERN =
+  /natural|neural|premwadee|niwat|google|online/i;
 
 const PREFERRED_AUDIO_MIME_TYPES = [
   "audio/webm;codecs=opus",
@@ -242,10 +249,60 @@ export function stopSpeaking(): void {
   }
 }
 
+function pickBestVoice(
+  voices: SpeechSynthesisVoice[],
+  lang: Language,
+): SpeechSynthesisVoice | undefined {
+  let bestVoice: SpeechSynthesisVoice | undefined;
+  let bestScore = 0;
+
+  for (const voice of voices) {
+    const tag = voice.lang.toLowerCase();
+    let score = 0;
+
+    if (lang === "en") {
+      const isEnUs = tag === "en-us" || tag.startsWith("en-us-");
+      const isEnGb = tag === "en-gb" || tag.startsWith("en-gb-");
+      const isPreferred = PREFERRED_EN_VOICE_PATTERN.test(voice.name);
+
+      if (isEnUs && isPreferred) {
+        score = 5;
+      } else if (isEnGb && isPreferred) {
+        score = 4;
+      } else if (tag === "en-us") {
+        score = 3;
+      } else if (isEnGb) {
+        score = 2;
+      } else if (tag.startsWith("en-")) {
+        score = 1;
+      }
+    } else {
+      const isThTh = tag === "th-th" || tag.startsWith("th-th-");
+      const isPreferred = PREFERRED_TH_VOICE_PATTERN.test(voice.name);
+
+      if (isThTh && isPreferred) {
+        score = 3;
+      } else if (tag === "th-th") {
+        score = 2;
+      } else if (tag.startsWith("th")) {
+        score = 1;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  }
+
+  return bestVoice;
+}
+
 export function speakText(
   text: string,
   lang: Language,
   callbacks: { onStart?: () => void; onEnd?: () => void; onError?: () => void },
+  rate: SpeechRate = 1,
 ): boolean {
   if (!isTtsSupported() || !text.trim()) {
     return false;
@@ -255,15 +312,17 @@ export function speakText(
 
   const utterance = new SpeechSynthesisUtterance(text);
   const targetLocale = lang === "th" ? "th-TH" : "en-US";
-  const prefix = lang === "th" ? "th" : "en";
-  utterance.lang = targetLocale;
+  utterance.rate = rate;
 
-  const voices = window.speechSynthesis.getVoices();
-  const preferredVoice =
-    voices.find((v) => v.lang.toLowerCase() === targetLocale.toLowerCase()) ??
-    voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+  const preferredVoice = pickBestVoice(
+    window.speechSynthesis.getVoices(),
+    lang,
+  );
   if (preferredVoice) {
     utterance.voice = preferredVoice;
+    utterance.lang = preferredVoice.lang || targetLocale;
+  } else {
+    utterance.lang = targetLocale;
   }
 
   utterance.onstart = () => callbacks.onStart?.();

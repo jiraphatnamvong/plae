@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import {
   AlertIcon,
+  MicIcon,
   SparkleIcon,
   StopIcon,
   VolumeIcon,
@@ -31,6 +32,9 @@ export interface LearningNotesProps {
   targetLang: "th" | "en";
   ttsAvailable: boolean;
   speakingKey: string | null;
+  practiceKey?: string | null;
+  practiceDisabled?: boolean;
+  onPractice?: (key: string, text: string) => void;
   onSpeak: (key: string, text: string, lang: "th" | "en") => void;
   onRequest: () => void;
   onToggle: () => void;
@@ -64,6 +68,9 @@ export function PhrasingNotesDrawer({
   targetLang,
   ttsAvailable,
   speakingKey,
+  practiceKey = null,
+  practiceDisabled = false,
+  onPractice,
   onSpeak,
   onRequest,
   onUseAlternative,
@@ -320,6 +327,31 @@ export function PhrasingNotesDrawer({
                         </button>
                       )}
                     </div>
+                    {(item.ipa?.trim() || item.stress?.trim()) && (
+                      <div
+                        lang={targetLang}
+                        className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-[1.5]"
+                      >
+                        {item.ipa?.trim() && (
+                          <span className="text-[var(--ink-secondary)]">
+                            {item.ipa.trim()}
+                          </span>
+                        )}
+                        {item.ipa?.trim() && item.stress?.trim() && (
+                          <span
+                            aria-hidden="true"
+                            className="text-[var(--ink-muted)]"
+                          >
+                            ·
+                          </span>
+                        )}
+                        {item.stress?.trim() && (
+                          <span className="text-[11px] text-[var(--ink-muted)]">
+                            {item.stress.trim()}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <p
                       lang={explanationLang}
                       className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]"
@@ -342,6 +374,10 @@ export function PhrasingNotesDrawer({
               {data.examples.map((item, index) => {
                 const speakKey = `example-${index}`;
                 const isThisSpeaking = speakingKey === speakKey;
+                const practiceRowKey = `example-${index}`;
+                const isThisPracticing = practiceKey === practiceRowKey;
+                const isPracticeBtnDisabled =
+                  !isThisPracticing && practiceDisabled;
                 return (
                   <li
                     key={`${item.sentence}-${index}`}
@@ -387,6 +423,37 @@ export function PhrasingNotesDrawer({
                               <StopIcon className="h-3.5 w-3.5" />
                             ) : (
                               <VolumeIcon className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                        {targetLang === "en" && onPractice && (
+                          <button
+                            type="button"
+                            disabled={isPracticeBtnDisabled}
+                            aria-pressed={isThisPracticing}
+                            aria-label={
+                              isThisPracticing
+                                ? "Stop shadowing recording"
+                                : `Practice saying ${item.sentence}`
+                            }
+                            title={
+                              isThisPracticing
+                                ? "Stop and check pronunciation"
+                                : "Practice saying this sentence"
+                            }
+                            onClick={() =>
+                              onPractice(practiceRowKey, item.sentence)
+                            }
+                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+                              isThisPracticing
+                                ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
+                                : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+                            }`}
+                          >
+                            {isThisPracticing ? (
+                              <StopIcon className="h-3.5 w-3.5" />
+                            ) : (
+                              <MicIcon className="h-3.5 w-3.5" />
                             )}
                           </button>
                         )}

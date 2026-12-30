@@ -18,6 +18,7 @@ import {
 } from "@/lib/history";
 import { prepareImageForOcr } from "@/lib/image-utils";
 import {
+  MAX_PRACTICE_SEC,
   MAX_RECORDING_SEC,
   blobToBase64,
   formatDuration,
@@ -28,6 +29,7 @@ import {
   startLiveSpeechRecognition,
   stopSpeaking,
   type LiveSpeechController,
+  type SpeechRate,
 } from "@/lib/voice-utils";
 import type {
   AppTask,
@@ -42,6 +44,9 @@ import type {
   ExampleSentence,
   LearningNotesPayload,
   PhrasingNote,
+  PronunciationFeedback,
+  PronunciationTip,
+  PronunciationVerdict,
   VocabItem,
 } from "@/lib/prompts";
 import { HistoryRail } from "@/components/HistoryRail";
@@ -49,6 +54,7 @@ import {
   PhrasingNotesBarControl,
   PhrasingNotesDrawer,
 } from "@/components/PhrasingNotesShelf";
+import { PronunciationPanel } from "@/components/PronunciationPanel";
 import {
   AlertIcon,
   CheckIcon,
@@ -68,6 +74,27 @@ const MAX_CHARS = 3000;
 const NEAR_LIMIT_CHARS = 2700;
 const COPY_RESET_MS = 1800;
 const DEFAULT_RETRY_AFTER_SEC = 15;
+const MAX_PRACTICE_TARGET_CHARS = 600;
+
+const VALID_PRONUNCIATION_VERDICTS = new Set<PronunciationVerdict>([
+  "clear",
+  "minor_tweaks",
+  "try_again",
+]);
+
+function trimPracticeTarget(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length <= MAX_PRACTICE_TARGET_CHARS) {
+    return trimmed;
+  }
+  const sliced = trimmed.slice(0, MAX_PRACTICE_TARGET_CHARS);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (
+    lastSpace > MAX_PRACTICE_TARGET_CHARS / 2
+      ? sliced.slice(0, lastSpace)
+      : sliced
+  ).trim();
+}
 
 type ConsoleStatus =
   | "idle"
@@ -547,7 +574,17 @@ export function TranslatorConsole({
   const [liveDictationActive, setLiveDictationActive] = useState(false);
   const [recordingSec, setRecordingSec] = useState(0);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [speechRate, setSpeechRate] = useState<SpeechRate>(1);
   const [ttsAvailable, setTtsAvailable] = useState(false);
+
+  const [practiceKey, setPracticeKey] = useState<string | null>(null);
+  const [practiceTarget, setPracticeTarget] = useState<string | null>(null);
+  const [practiceRecording, setPracticeRecording] = useState(false);
+  const [practiceRecordingSec, setPracticeRecordingSec] = useState(0);
+  const [practiceLoading, setPracticeLoading] = useState(false);
+  const [practiceError, setPracticeError] = useState<string | null>(null);
+  const [practiceFeedback, setPracticeFeedback] =
+    useState<PronunciationFeedback | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const notesAbortRef = useRef<AbortController | null>(null);
@@ -555,6 +592,13 @@ export function TranslatorConsole({
   const speakingTokenRef = useRef(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const practiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const practiceStreamRef = useRef<MediaStream | null>(null);
+  const practiceChunksRef = useRef<Blob[]>([]);
+  const practiceDiscardRef = useRef(false);
+  const practiceTimerRef = useRef<number | null>(null);
+  const practiceAbortRef = useRef<AbortController | null>(null);
+  const practiceLastKeyRef = useRef<string | null>(null);
   const speechControllerRef = useRef<LiveSpeechController | null>(null);
   const voiceBaseTextRef = useRef<string>("");
   const liveTranscriptRef = useRef<string>("");
@@ -620,6 +664,21 @@ export function TranslatorConsole({
       }
       mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
+      practiceAbortRef.current?.abort();
+      practiceAbortRef.current = null;
+      practiceDiscardRef.current = true;
+      if (practiceTimerRef.current !== null) {
+        window.clearInterval(practiceTimerRef.current);
+        practiceTimerRef.current = null;
+      }
+      if (
+        practiceRecorderRef.current &&
+        practiceRecorderRef.current.state !== "inactive"
+      ) {
+        practiceRecorderRef.current.stop();
+      }
+      practiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+      practiceStreamRef.current = null;
       stopSpeaking();
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
@@ -678,6 +737,327 @@ export function TranslatorConsole({
     speakingTokenRef.current += 1;
     stopSpeaking();
     setSpeakingKey(null);
+  }
+
+  function handleToggleSpeechRate() {
+    if (speakingKey !== null) {
+      stopTts();
+    }
+    setSpeechRate((prev) => (prev === 1 ? 0.75 : 1));
+  }
+
+  function abortPracticeRequest() {
+    if (practiceAbortRef.current) {
+      practiceAbortRef.current.abort();
+      practiceAbortRef.current = null;
+    }
+    setPracticeLoading(false);
+  }
+
+  function stopPracticeRecording(discard = false) {
+    practiceDiscardRef.current = discard;
+    if (practiceTimerRef.current !== null) {
+      window.clearInterval(practiceTimerRef.current);
+      practiceTimerRef.current = null;
+    }
+    setPracticeRecording(false);
+    setPracticeRecordingSec(0);
+    setPracticeKey(null);
+    if (discard) {
+      setPracticeTarget(null);
+      practiceLastKeyRef.current = null;
+    }
+    if (
+      practiceRecorderRef.current &&
+      practiceRecorderRef.current.state !== "inactive"
+    ) {
+      practiceRecorderRef.current.stop();
+    } else {
+      practiceStreamRef.current?.getTracks().forEach((track) => track.stop());
+      practiceStreamRef.current = null;
+    }
+  }
+
+  function resetPracticeState() {
+    abortPracticeRequest();
+    if (
+      practiceRecording ||
+      (practiceRecorderRef.current &&
+        practiceRecorderRef.current.state !== "inactive")
+    ) {
+      stopPracticeRecording(true);
+    }
+    setPracticeKey(null);
+    setPracticeTarget(null);
+    setPracticeError(null);
+    setPracticeFeedback(null);
+    practiceLastKeyRef.current = null;
+  }
+
+  function dismissPracticePanel() {
+    setPracticeError(null);
+    setPracticeFeedback(null);
+    setPracticeTarget(null);
+    setPracticeKey(null);
+    practiceLastKeyRef.current = null;
+  }
+
+  async function evaluatePracticeAudio(
+    blob: Blob,
+    mimeType: string,
+    target: string,
+  ) {
+    abortPracticeRequest();
+    setPracticeError(null);
+    setPracticeFeedback(null);
+    setPracticeLoading(true);
+
+    const controller = new AbortController();
+    practiceAbortRef.current = controller;
+
+    try {
+      const audible = await hasAudibleAudio(blob);
+      if (controller.signal.aborted || practiceAbortRef.current !== controller) {
+        return;
+      }
+      if (!audible) {
+        setPracticeError(
+          "No speech detected — check that your microphone isn't muted and try again.",
+        );
+        return;
+      }
+
+      const audioBase64 = await blobToBase64(blob);
+      if (controller.signal.aborted || practiceAbortRef.current !== controller) {
+        return;
+      }
+
+      const response = await fetch("/api/pronunciation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioBase64,
+          mimeType: mimeType || blob.type || "audio/webm",
+          targetText: target,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        let message = `Could not evaluate pronunciation (${response.status}).`;
+        let bodyRetryAfter: unknown;
+        const contentType = response.headers.get("content-type") ?? "";
+        if (contentType.includes("application/json")) {
+          try {
+            const data = (await response.json()) as {
+              error?: unknown;
+              retryAfter?: unknown;
+            };
+            bodyRetryAfter = data.retryAfter;
+            if (typeof data.error === "string" && data.error.trim()) {
+              message = data.error;
+            }
+          } catch {
+            // Fall back to default message.
+          }
+        }
+        if (practiceAbortRef.current !== controller) {
+          return;
+        }
+        if (response.status === 429) {
+          startRetryCountdown(parseRetryAfterSeconds(response, bodyRetryAfter));
+          setPracticeError(null);
+          return;
+        }
+        setPracticeError(message);
+        return;
+      }
+
+      const data = (await response.json()) as {
+        verdict?: unknown;
+        summary?: unknown;
+        heard?: unknown;
+        tips?: unknown;
+      };
+      if (practiceAbortRef.current !== controller) {
+        return;
+      }
+
+      const verdict =
+        typeof data.verdict === "string" &&
+        VALID_PRONUNCIATION_VERDICTS.has(data.verdict as PronunciationVerdict)
+          ? (data.verdict as PronunciationVerdict)
+          : null;
+      const summary =
+        typeof data.summary === "string" ? data.summary.trim() : "";
+
+      if (!verdict || !summary) {
+        setPracticeError("Received an unexpected pronunciation response.");
+        return;
+      }
+
+      const heard = typeof data.heard === "string" ? data.heard.trim() : "";
+      const rawTips = Array.isArray(data.tips) ? data.tips : [];
+      const tips: PronunciationTip[] = rawTips
+        .filter(
+          (item): item is Record<string, unknown> =>
+            Boolean(item) && typeof item === "object",
+        )
+        .filter(
+          (item) =>
+            typeof item.word === "string" &&
+            typeof item.issue === "string" &&
+            typeof item.tip === "string",
+        )
+        .map((item) => ({
+          word: (item.word as string).trim(),
+          issue: (item.issue as string).trim(),
+          tip: (item.tip as string).trim(),
+        }))
+        .filter((item) => item.word && item.issue && item.tip);
+
+      setPracticeFeedback({
+        verdict,
+        summary,
+        heard,
+        tips,
+      });
+    } catch (err) {
+      if (controller.signal.aborted || practiceAbortRef.current !== controller) {
+        return;
+      }
+      setPracticeError(
+        err instanceof Error
+          ? err.message
+          : "Could not reach /api/pronunciation. Check your connection.",
+      );
+    } finally {
+      if (practiceAbortRef.current === controller) {
+        practiceAbortRef.current = null;
+        setPracticeLoading(false);
+      }
+    }
+  }
+
+  async function handlePractice(key: string, rawTarget: string) {
+    if (practiceRecording && practiceKey === key) {
+      stopPracticeRecording(false);
+      return;
+    }
+
+    if (
+      practiceRecording ||
+      practiceLoading ||
+      isStreaming ||
+      mediaBusy !== null ||
+      isOffline ||
+      retryAfterSec > 0
+    ) {
+      return;
+    }
+
+    const target = trimPracticeTarget(rawTarget);
+    if (!target) {
+      return;
+    }
+
+    if (isRecording) {
+      stopRecording(true);
+    }
+    stopTts();
+    abortPracticeRequest();
+
+    setPracticeError(null);
+    setPracticeFeedback(null);
+    setPracticeTarget(target);
+    practiceLastKeyRef.current = key;
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setPracticeError("Voice recording is not supported in this browser.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      practiceStreamRef.current = stream;
+
+      const mimeType = pickAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      practiceRecorderRef.current = recorder;
+      const chunks: Blob[] = [];
+      practiceChunksRef.current = chunks;
+      practiceDiscardRef.current = false;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          chunks.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (practiceStreamRef.current === stream) {
+          practiceStreamRef.current = null;
+        }
+        const isCurrentRecorder = practiceRecorderRef.current === recorder;
+        if (isCurrentRecorder) {
+          practiceRecorderRef.current = null;
+        }
+        if (!isCurrentRecorder) {
+          return;
+        }
+        if (practiceTimerRef.current !== null) {
+          window.clearInterval(practiceTimerRef.current);
+          practiceTimerRef.current = null;
+        }
+        setPracticeRecording(false);
+        setPracticeRecordingSec(0);
+        setPracticeKey(null);
+        practiceChunksRef.current = [];
+
+        if (practiceDiscardRef.current || chunks.length === 0) {
+          return;
+        }
+
+        const resolvedMime =
+          recorder.mimeType || mimeType || chunks[0]?.type || "audio/webm";
+        const blob = new Blob(chunks, { type: resolvedMime });
+        if (blob.size < 256) {
+          setPracticeError(
+            "Recording was too short. Speak for at least a second and try again.",
+          );
+          return;
+        }
+
+        void evaluatePracticeAudio(blob, resolvedMime, target);
+      };
+
+      recorder.start(250);
+      setPracticeKey(key);
+      setPracticeRecording(true);
+      setPracticeRecordingSec(0);
+
+      const startedAt = Date.now();
+      practiceTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        setPracticeRecordingSec(elapsed);
+        if (elapsed >= MAX_PRACTICE_SEC) {
+          stopPracticeRecording(false);
+        }
+      }, 250);
+    } catch {
+      setPracticeKey(null);
+      setPracticeRecording(false);
+      setPracticeError(
+        "Microphone access was denied. Allow mic permission in your browser and try again.",
+      );
+    }
   }
 
   function abortMediaRequest() {
@@ -752,6 +1132,9 @@ export function TranslatorConsole({
     }
     if (isRecording) {
       stopRecording(true);
+    }
+    if (practiceRecording) {
+      stopPracticeRecording(true);
     }
     abortMediaRequest();
     setMediaNotice(null);
@@ -1051,6 +1434,7 @@ export function TranslatorConsole({
       return;
     }
 
+    resetPracticeState();
     stopTts();
     setMediaNotice(null);
 
@@ -1159,23 +1543,28 @@ export function TranslatorConsole({
       return;
     }
     const token = ++speakingTokenRef.current;
-    const started = speakText(spokenText, lang, {
-      onStart: () => {
-        if (speakingTokenRef.current === token) {
-          setSpeakingKey(key);
-        }
+    const started = speakText(
+      spokenText,
+      lang,
+      {
+        onStart: () => {
+          if (speakingTokenRef.current === token) {
+            setSpeakingKey(key);
+          }
+        },
+        onEnd: () => {
+          if (speakingTokenRef.current === token) {
+            setSpeakingKey(null);
+          }
+        },
+        onError: () => {
+          if (speakingTokenRef.current === token) {
+            setSpeakingKey(null);
+          }
+        },
       },
-      onEnd: () => {
-        if (speakingTokenRef.current === token) {
-          setSpeakingKey(null);
-        }
-      },
-      onError: () => {
-        if (speakingTokenRef.current === token) {
-          setSpeakingKey(null);
-        }
-      },
-    });
+      speechRate,
+    );
     if (started && speakingTokenRef.current === token) {
       setSpeakingKey(key);
     } else if (!started && speakingTokenRef.current === token) {
@@ -1207,6 +1596,7 @@ export function TranslatorConsole({
     stopTts();
     clearCopyTimer();
     resetNotesState();
+    resetPracticeState();
     setActiveHistoryId(null);
 
     let nextDirection = direction;
@@ -1378,6 +1768,7 @@ export function TranslatorConsole({
     stopTts();
     clearCopyTimer();
     resetNotesState();
+    resetPracticeState();
     setActiveHistoryId(null);
 
     const nextDirection: Direction =
@@ -1449,6 +1840,7 @@ export function TranslatorConsole({
     stopTts();
     clearCopyTimer();
     resetNotesState();
+    resetPracticeState();
     setMediaNotice(null);
     setActiveHistoryId(null);
     setText("");
@@ -1475,6 +1867,7 @@ export function TranslatorConsole({
     stopTts();
     clearCopyTimer();
     resetNotesState();
+    resetPracticeState();
 
     const restoredTask: AppTask = entry.task ?? "translate";
     const restoredLanguage: Language =
@@ -1688,6 +2081,14 @@ export function TranslatorConsole({
           term: (item.term as string).trim(),
           pos: typeof item.pos === "string" ? item.pos.trim() : "",
           meaning: (item.meaning as string).trim(),
+          ipa:
+            typeof item.ipa === "string" && item.ipa.trim()
+              ? item.ipa.trim()
+              : undefined,
+          stress:
+            typeof item.stress === "string" && item.stress.trim()
+              ? item.stress.trim()
+              : undefined,
         }))
         .filter((item) => item.term && item.meaning);
 
@@ -1741,6 +2142,7 @@ export function TranslatorConsole({
     stopTts();
     clearCopyTimer();
     resetNotesState();
+    resetPracticeState();
     setActiveHistoryId(null);
 
     const snapshot: RunSnapshot = {
@@ -1873,6 +2275,17 @@ export function TranslatorConsole({
   const showEndingControl =
     mode === "spoken" && spokenTone === "polite" && targetLang === "th";
   const isStreaming = status === "streaming";
+  const isOutputPracticing = practiceKey === "output" && practiceRecording;
+  const practiceDisabled =
+    isStreaming ||
+    isRecording ||
+    mediaBusy !== null ||
+    isOffline ||
+    retryAfterSec > 0 ||
+    practiceRecording ||
+    practiceLoading;
+  const outputPracticeDisabled =
+    isOutputPracticing ? false : !output || practiceDisabled;
   const showNotesShelf =
     output.length > 0 && (status === "done" || status === "stale");
   const translateDisabled =
@@ -2439,33 +2852,86 @@ export function TranslatorConsole({
 
                 <div className="flex shrink-0 items-center gap-1">
                   {ttsAvailable && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!output || isStreaming}
+                        aria-pressed={isOutputSpeaking}
+                        aria-label={
+                          isOutputSpeaking
+                            ? "Stop reading aloud"
+                            : "Listen to output"
+                        }
+                        title={
+                          isOutputSpeaking
+                            ? "Stop reading aloud"
+                            : "Read output aloud"
+                        }
+                        onClick={() => handleSpeak("output", output, targetLang)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
+                          isOutputSpeaking
+                            ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                            : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {isOutputSpeaking ? (
+                          <StopIcon className="h-3.5 w-3.5" />
+                        ) : (
+                          <VolumeIcon className="h-3.5 w-3.5" />
+                        )}
+                        <span>{isOutputSpeaking ? "Stop" : "Listen"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={speechRate === 0.75}
+                        aria-label={`Playback speed ${speechRate === 0.75 ? "0.75×" : "1×"}. Click to switch to ${speechRate === 0.75 ? "1×" : "0.75×"}`}
+                        title={
+                          speechRate === 0.75
+                            ? "Slower playback active — click for 1×"
+                            : "Normal playback — click for 0.75×"
+                        }
+                        onClick={handleToggleSpeechRate}
+                        className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-1 font-mono text-[11px] leading-none tabular-nums text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+                      >
+                        {speechRate === 0.75 ? "0.75×" : "1×"}
+                      </button>
+                    </>
+                  )}
+                  {targetLang === "en" && (
                     <button
                       type="button"
-                      disabled={!output || isStreaming}
-                      aria-pressed={isOutputSpeaking}
+                      disabled={outputPracticeDisabled}
+                      aria-pressed={isOutputPracticing}
                       aria-label={
-                        isOutputSpeaking
-                          ? "Stop reading aloud"
-                          : "Listen to output"
+                        isOutputPracticing
+                          ? "Stop shadowing recording and check pronunciation"
+                          : "Practice speaking English output"
                       }
                       title={
-                        isOutputSpeaking
-                          ? "Stop reading aloud"
-                          : "Read output aloud"
+                        isOutputPracticing
+                          ? "Stop and check pronunciation"
+                          : "Shadowing practice (max 15s)"
                       }
-                      onClick={() => handleSpeak("output", output, targetLang)}
+                      onClick={() => void handlePractice("output", output)}
                       className={`inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 text-xs font-medium transition-colors ${
-                        isOutputSpeaking
-                          ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
+                        isOutputPracticing
+                          ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
                           : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
                       }`}
                     >
-                      {isOutputSpeaking ? (
-                        <StopIcon className="h-3.5 w-3.5" />
+                      {isOutputPracticing ? (
+                        <>
+                          <StopIcon className="h-3.5 w-3.5" />
+                          <span className="font-mono text-[11px] leading-none tabular-nums">
+                            {formatDuration(practiceRecordingSec)}
+                          </span>
+                        </>
                       ) : (
-                        <VolumeIcon className="h-3.5 w-3.5" />
+                        <>
+                          <MicIcon className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Practice</span>
+                        </>
                       )}
-                      <span>{isOutputSpeaking ? "Stop" : "Listen"}</span>
                     </button>
                   )}
                   <CopyButton
@@ -2501,6 +2967,33 @@ export function TranslatorConsole({
                   )}
                 />
               </div>
+              <PronunciationPanel
+                targetText={practiceTarget}
+                recording={practiceRecording}
+                recordingSec={practiceRecordingSec}
+                loading={practiceLoading}
+                error={practiceError}
+                feedback={practiceFeedback}
+                disabled={practiceDisabled || !practiceTarget}
+                ttsAvailable={ttsAvailable}
+                speakingKey={speakingKey}
+                onStopRecording={stopPracticeRecording}
+                onRetry={() => {
+                  if (practiceTarget) {
+                    void handlePractice(
+                      practiceLastKeyRef.current ?? "output",
+                      practiceTarget,
+                    );
+                  }
+                }}
+                onCancelLoading={() => {
+                  abortPracticeRequest();
+                  setPracticeTarget(null);
+                  practiceLastKeyRef.current = null;
+                }}
+                onDismiss={dismissPracticePanel}
+                onSpeak={handleSpeak}
+              />
               {showNotesShelf && (
                 <PhrasingNotesDrawer
                   data={notesData}
@@ -2512,6 +3005,11 @@ export function TranslatorConsole({
                   targetLang={targetLang}
                   ttsAvailable={ttsAvailable}
                   speakingKey={speakingKey}
+                  practiceKey={practiceRecording ? practiceKey : null}
+                  practiceDisabled={practiceDisabled}
+                  onPractice={(key, exampleText) =>
+                    void handlePractice(key, exampleText)
+                  }
                   onSpeak={handleSpeak}
                   onRequest={() => void handleRequestNotes()}
                   onUseAlternative={handleUseAlternative}

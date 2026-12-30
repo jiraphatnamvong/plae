@@ -51,6 +51,8 @@ const LEARNING_NOTES_RESPONSE_SCHEMA = {
           term: { type: "string" },
           pos: { type: "string" },
           meaning: { type: "string" },
+          ipa: { type: "string" },
+          stress: { type: "string" },
         },
         required: ["term", "pos", "meaning"],
       },
@@ -143,7 +145,16 @@ function parseNotesResponse(raw: string): LearningNotesPayload {
         continue;
       }
 
-      vocabulary.push({ term, pos, meaning });
+      const ipa = typeof item.ipa === "string" ? item.ipa.trim() : "";
+      const stress = typeof item.stress === "string" ? item.stress.trim() : "";
+
+      vocabulary.push({
+        term,
+        pos,
+        meaning,
+        ...(ipa ? { ipa } : {}),
+        ...(stress ? { stress } : {}),
+      });
     }
   }
 
