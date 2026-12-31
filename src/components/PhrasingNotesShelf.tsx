@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import {
   AlertIcon,
+  ClearIcon,
   MicIcon,
   SparkleIcon,
   StopIcon,
@@ -39,6 +40,7 @@ export interface LearningNotesProps {
   onSpeak: (key: string, text: string, lang: "th" | "en") => void;
   onRequest: () => void;
   onToggle: () => void;
+  onClose?: () => void;
   onUseAlternative: (alternative: string) => void;
 }
 
@@ -75,6 +77,7 @@ export function PhrasingNotesDrawer({
   onPractice,
   onSpeak,
   onRequest,
+  onClose,
   onUseAlternative,
 }: Omit<LearningNotesProps, "onToggle">): JSX.Element | null {
   const [activeTab, setActiveTab] = useState<NotesTab>(() =>
@@ -97,9 +100,9 @@ export function PhrasingNotesDrawer({
       <div
         role="status"
         aria-label="Loading learning notes"
-        className="border-t border-[var(--hairline)] bg-[var(--bg-frame)]/60 px-4 py-3 lg:px-5"
+        className="shrink-0 border-t border-[var(--hairline)] bg-[var(--bg-frame)]/60 px-4 py-3 lg:px-6"
       >
-        <div className="space-y-2">
+        <div className="max-w-2xl space-y-2">
           <div className="skeleton-bar h-3.5 w-[78%] rounded-[3px]" />
           <div className="skeleton-bar h-3.5 w-[64%] rounded-[3px]" />
           <div className="skeleton-bar h-3.5 w-[50%] rounded-[3px]" />
@@ -112,7 +115,7 @@ export function PhrasingNotesDrawer({
     return (
       <div
         role="alert"
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-4 py-2.5 lg:px-5"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--danger-border)] bg-[var(--danger-bg)]/60 px-4 py-3 lg:px-6"
       >
         <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--danger)]">
           <AlertIcon className="h-3.5 w-3.5 shrink-0" />
@@ -180,48 +183,67 @@ export function PhrasingNotesDrawer({
     }
   }
 
+  const vocabLastRowStart =
+    data.vocabulary.length > 0
+      ? Math.floor((data.vocabulary.length - 1) / 2) * 2
+      : 0;
+
   return (
-    <div className="flex max-h-[340px] flex-col border-t border-[var(--hairline)] bg-[var(--bg-frame)]/60">
-      <div
-        role="tablist"
-        aria-label="Learning notes sections"
-        className="flex shrink-0 items-center border-b border-[var(--hairline)] bg-[var(--bg-rail)]/60 px-2 lg:px-3"
-      >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              ref={(el) => {
-                tabRefs.current[tab.id] = el;
-              }}
-              id={`learning-notes-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-controls={`learning-notes-panel-${tab.id}`}
-              tabIndex={isActive ? 0 : -1}
-              onClick={() => setActiveTab(tab.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
-              className={`relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-xs transition-colors focus-visible:outline-offset-[-2px] ${
-                isActive
-                  ? "font-semibold text-[var(--ink-primary)]"
-                  : "font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums text-[var(--ink-secondary)]">
-                {tab.count}
-              </span>
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent)]"
-                />
-              )}
-            </button>
-          );
-        })}
+    <div className="flex shrink-0 flex-col border-t border-[var(--hairline)] bg-[var(--bg-frame)]/60 lg:max-h-[560px]">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg-rail)]/60 px-4 lg:px-6">
+        <div
+          role="tablist"
+          aria-label="Learning notes sections"
+          className="flex min-w-0 items-center gap-1 overflow-x-auto"
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                id={`learning-notes-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`learning-notes-panel-${tab.id}`}
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
+                className={`relative inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs transition-colors focus-visible:outline-offset-[-2px] ${
+                  isActive
+                    ? "font-semibold text-[var(--ink-primary)]"
+                    : "font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums text-[var(--ink-secondary)]">
+                  {tab.count}
+                </span>
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--accent)]"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {onClose && (
+          <button
+            type="button"
+            aria-label="Close learning notes"
+            title="Close learning notes"
+            onClick={onClose}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"
+          >
+            <ClearIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       <div
@@ -229,66 +251,104 @@ export function PhrasingNotesDrawer({
         role="tabpanel"
         aria-labelledby={`learning-notes-tab-${activeTab}`}
         tabIndex={0}
-        className="flex-1 overflow-auto px-4 py-3 focus-visible:outline-offset-[-2px] lg:px-5"
+        className={`flex-1 overflow-auto focus-visible:outline-offset-[-2px] ${
+          activeTab === "vocab" && data.vocabulary.length > 0
+            ? "px-4 lg:px-0"
+            : "px-4 lg:px-6"
+        }`}
       >
         {activeTab === "phrasing" &&
           (data.notes.length === 0 ? (
-            <p className="text-xs leading-[1.6] text-[var(--ink-muted)]">
+            <p className="py-4 text-xs leading-[1.6] text-[var(--ink-muted)]">
               {phrasingEmptyMessage}
             </p>
           ) : (
             <ul className="divide-y divide-[var(--hairline)]">
-              {data.notes.map((item, index) => (
-                <li
-                  key={`${item.phrase}-${index}`}
-                  className="py-2.5 first:pt-0 last:pb-0"
-                >
-                  <p className="text-xs font-semibold leading-[1.6] text-[var(--ink-primary)]">
-                    {item.phrase}
-                  </p>
-                  <p className="mt-0.5 text-xs leading-[1.6] text-[var(--ink-secondary)]">
-                    {item.note}
-                  </p>
-                  {item.alternative && item.alternative.trim() && (
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5">
-                      <p className="min-w-0 break-words text-xs leading-[1.6] text-[var(--ink-primary)]">
-                        <span className="mr-1.5 text-[11px] text-[var(--ink-muted)]">
-                          Alt:
-                        </span>
-                        <span lang={targetLang}>{item.alternative}</span>
+              {data.notes.map((item, index) => {
+                const tag = item.tag?.trim();
+                const thaiTip = item.thaiTip?.trim();
+                const alternative = item.alternative?.trim();
+                return (
+                  <li key={`${item.phrase}-${index}`} className="py-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold leading-[1.55] text-[var(--ink-primary)]">
+                        {item.phrase}
                       </p>
-                      <button
-                        type="button"
-                        aria-label={`Apply alternative: ${item.alternative}`}
-                        onClick={() => onUseAlternative(item.alternative!)}
-                        className="shrink-0 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)]"
-                      >
-                        Apply
-                      </button>
+                      {tag && (
+                        <span className="shrink-0 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-secondary)]">
+                          {tag}
+                        </span>
+                      )}
                     </div>
-                  )}
-                </li>
-              ))}
+                    <p className="mt-1.5 max-w-[74ch] text-xs leading-[1.7] text-[var(--ink-secondary)]">
+                      {item.note}
+                    </p>
+                    {thaiTip && (
+                      <p className="mt-1.5 max-w-[74ch] text-xs leading-[1.7] text-[var(--ink-secondary)]">
+                        <span className="mr-1.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                          Thai tip:
+                        </span>
+                        <span lang="th">{thaiTip}</span>
+                      </p>
+                    )}
+                    {alternative && (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-3 py-2">
+                        <p className="min-w-0 break-words text-xs leading-[1.6] text-[var(--ink-primary)]">
+                          <span className="mr-1.5 text-[11px] text-[var(--ink-muted)]">
+                            Alt:
+                          </span>
+                          <span lang={targetLang}>{alternative}</span>
+                        </p>
+                        <button
+                          type="button"
+                          aria-label={`Apply alternative: ${alternative}`}
+                          onClick={() => onUseAlternative(alternative)}
+                          className="shrink-0 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)]"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ))}
 
         {activeTab === "vocab" &&
           (data.vocabulary.length === 0 ? (
-            <p className="text-xs leading-[1.6] text-[var(--ink-muted)]">
+            <p className="py-4 text-xs leading-[1.6] text-[var(--ink-muted)]">
               No standout vocabulary notes for this text.
             </p>
           ) : (
-            <ul className="divide-y divide-[var(--hairline)]">
+            <ul className="grid grid-cols-1 divide-y divide-[var(--hairline)] lg:grid-cols-2 lg:divide-y-0">
               {data.vocabulary.map((item, index) => {
                 const speakKey = `vocab-${index}`;
                 const isThisSpeaking = speakingKey === speakKey;
+                const level = item.level?.trim();
+                const usageNote = item.usageNote?.trim();
+                const collocations = Array.isArray(item.collocations)
+                  ? item.collocations
+                      .map((entry) => entry.trim())
+                      .filter(Boolean)
+                  : [];
+                const hasBottomBorder = index < vocabLastRowStart;
+                const hasRightBorder = index % 2 === 0;
                 return (
                   <li
                     key={`${item.term}-${index}`}
-                    className="py-2.5 first:pt-0 last:pb-0"
+                    className={`min-w-0 py-3.5 lg:px-5 lg:py-4 ${
+                      hasRightBorder
+                        ? "lg:border-r lg:border-[var(--hairline)]"
+                        : ""
+                    } ${
+                      hasBottomBorder
+                        ? "lg:border-b lg:border-[var(--hairline)]"
+                        : ""
+                    }`}
                   >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span
                           lang={studyLang}
                           className="min-w-0 break-words text-sm font-semibold leading-[1.5] text-[var(--ink-primary)]"
@@ -298,6 +358,15 @@ export function PhrasingNotesDrawer({
                         {item.pos.trim() && (
                           <span className="shrink-0 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-secondary)]">
                             {item.pos}
+                          </span>
+                        )}
+                        {level && (
+                          <span
+                            className={`shrink-0 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-muted)] ${
+                              !/[\u0E00-\u0E7F]/.test(level) ? "font-mono" : ""
+                            }`}
+                          >
+                            {level}
                           </span>
                         )}
                       </div>
@@ -357,10 +426,31 @@ export function PhrasingNotesDrawer({
                     )}
                     <p
                       lang={explanationLang}
-                      className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]"
+                      className="mt-1.5 text-sm leading-[1.65] text-[var(--ink-primary)]"
                     >
                       {item.meaning}
                     </p>
+                    {usageNote && (
+                      <p className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]">
+                        {usageNote}
+                      </p>
+                    )}
+                    {collocations.length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-[var(--ink-muted)]">
+                          Pairs:
+                        </span>
+                        {collocations.map((collocation, cIndex) => (
+                          <span
+                            key={`${collocation}-${cIndex}`}
+                            lang={studyLang}
+                            className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] leading-[1.4] text-[var(--ink-secondary)]"
+                          >
+                            {collocation}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -369,7 +459,7 @@ export function PhrasingNotesDrawer({
 
         {activeTab === "examples" &&
           (data.examples.length === 0 ? (
-            <p className="text-xs leading-[1.6] text-[var(--ink-muted)]">
+            <p className="py-4 text-xs leading-[1.6] text-[var(--ink-muted)]">
               No native example sentences available for this text.
             </p>
           ) : (
@@ -381,12 +471,12 @@ export function PhrasingNotesDrawer({
                 const isThisPracticing = practiceKey === practiceRowKey;
                 const isPracticeBtnDisabled =
                   !isThisPracticing && practiceDisabled;
+                const context = item.context?.trim();
+                const pattern = item.pattern?.trim();
+                const exampleNote = item.note?.trim();
                 return (
-                  <li
-                    key={`${item.sentence}-${index}`}
-                    className="py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex items-start justify-between gap-2">
+                  <li key={`${item.sentence}-${index}`} className="py-3.5">
+                    <div className="flex items-start justify-between gap-3">
                       <p
                         lang={studyLang}
                         className="min-w-0 break-words text-sm font-medium leading-[1.65] text-[var(--ink-primary)]"
@@ -394,9 +484,9 @@ export function PhrasingNotesDrawer({
                         {item.sentence}
                       </p>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {item.context && item.context.trim() && (
+                        {context && (
                           <span className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-muted)]">
-                            {item.context}
+                            {context}
                           </span>
                         )}
                         {ttsAvailable && (
@@ -464,10 +554,37 @@ export function PhrasingNotesDrawer({
                     </div>
                     <p
                       lang={explanationLang}
-                      className="mt-1 text-xs leading-[1.65] text-[var(--ink-secondary)]"
+                      className="mt-1 max-w-[74ch] text-xs leading-[1.7] text-[var(--ink-secondary)]"
                     >
                       {item.translation}
                     </p>
+                    {(pattern || exampleNote) && (
+                      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs leading-[1.65]">
+                        {pattern && (
+                          <span className="inline-flex flex-wrap items-baseline gap-1.5">
+                            <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                              Pattern:
+                            </span>
+                            <span
+                              lang={studyLang}
+                              className={`rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--ink-primary)] ${
+                                studyLang === "en" &&
+                                !/[\u0E00-\u0E7F]/.test(pattern)
+                                  ? "font-mono"
+                                  : ""
+                              }`}
+                            >
+                              {pattern}
+                            </span>
+                          </span>
+                        )}
+                        {exampleNote && (
+                          <span className="max-w-[74ch] text-xs text-[var(--ink-secondary)]">
+                            {exampleNote}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}

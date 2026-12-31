@@ -24,9 +24,10 @@ import { GeminiProvider } from "@/lib/providers/gemini";
 import type { AppTask } from "@/lib/providers/types";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
-const MAX_NOTES = 3;
-const MAX_VOCAB = 5;
-const MAX_EXAMPLES = 3;
+const MAX_NOTES = 4;
+const MAX_VOCAB = 6;
+const MAX_EXAMPLES = 4;
+const MAX_COLLOCATIONS = 3;
 
 const LEARNING_NOTES_RESPONSE_SCHEMA = {
   type: "object",
@@ -38,6 +39,8 @@ const LEARNING_NOTES_RESPONSE_SCHEMA = {
         properties: {
           phrase: { type: "string" },
           note: { type: "string" },
+          tag: { type: "string" },
+          thaiTip: { type: "string" },
           alternative: { type: "string" },
         },
         required: ["phrase", "note"],
@@ -53,6 +56,9 @@ const LEARNING_NOTES_RESPONSE_SCHEMA = {
           meaning: { type: "string" },
           ipa: { type: "string" },
           stress: { type: "string" },
+          level: { type: "string" },
+          usageNote: { type: "string" },
+          collocations: { type: "array", items: { type: "string" } },
         },
         required: ["term", "pos", "meaning"],
       },
@@ -65,6 +71,8 @@ const LEARNING_NOTES_RESPONSE_SCHEMA = {
           sentence: { type: "string" },
           translation: { type: "string" },
           context: { type: "string" },
+          pattern: { type: "string" },
+          note: { type: "string" },
         },
         required: ["sentence", "translation"],
       },
@@ -81,6 +89,10 @@ function stripMarkdownFences(raw: string): string {
   const trimmed = raw.trim();
   const fenceMatch = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
   return fenceMatch ? fenceMatch[1].trim() : trimmed;
+}
+
+function readOptionalString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function parseNotesResponse(raw: string): LearningNotesPayload {
@@ -112,18 +124,23 @@ function parseNotesResponse(raw: string): LearningNotesPayload {
         continue;
       }
 
-      const phrase = typeof item.phrase === "string" ? item.phrase.trim() : "";
-      const note = typeof item.note === "string" ? item.note.trim() : "";
+      const phrase = readOptionalString(item.phrase);
+      const note = readOptionalString(item.note);
       if (!phrase || !note) {
         continue;
       }
 
-      const alternative =
-        typeof item.alternative === "string" ? item.alternative.trim() : "";
+      const tag = readOptionalString(item.tag);
+      const thaiTip = readOptionalString(item.thaiTip);
+      const alternative = readOptionalString(item.alternative);
 
-      notes.push(
-        alternative ? { phrase, note, alternative } : { phrase, note },
-      );
+      notes.push({
+        phrase,
+        note,
+        ...(tag ? { tag } : {}),
+        ...(thaiTip ? { thaiTip } : {}),
+        ...(alternative ? { alternative } : {}),
+      });
     }
   }
 
@@ -137,16 +154,40 @@ function parseNotesResponse(raw: string): LearningNotesPayload {
         continue;
       }
 
-      const term = typeof item.term === "string" ? item.term.trim() : "";
-      const pos = typeof item.pos === "string" ? item.pos.trim() : "";
-      const meaning =
-        typeof item.meaning === "string" ? item.meaning.trim() : "";
+      const term = readOptionalString(item.term);
+      const pos = readOptionalString(item.pos);
+      const meaning = readOptionalString(item.meaning);
       if (!term || !pos || !meaning) {
         continue;
       }
 
-      const ipa = typeof item.ipa === "string" ? item.ipa.trim() : "";
-      const stress = typeof item.stress === "string" ? item.stress.trim() : "";
+      const ipa = readOptionalString(item.ipa);
+      const stress = readOptionalString(item.stress);
+      const level = readOptionalString(item.level);
+      const usageNote = readOptionalString(item.usageNote);
+
+      const collocations: string[] = [];
+      if (Array.isArray(item.collocations)) {
+        const seen = new Set<string>();
+        for (const rawCollocation of item.collocations) {
+          if (collocations.length >= MAX_COLLOCATIONS) {
+            break;
+          }
+          if (typeof rawCollocation !== "string") {
+            continue;
+          }
+          const trimmed = rawCollocation.trim();
+          if (!trimmed) {
+            continue;
+          }
+          const key = trimmed.toLowerCase();
+          if (seen.has(key)) {
+            continue;
+          }
+          seen.add(key);
+          collocations.push(trimmed);
+        }
+      }
 
       vocabulary.push({
         term,
@@ -154,6 +195,9 @@ function parseNotesResponse(raw: string): LearningNotesPayload {
         meaning,
         ...(ipa ? { ipa } : {}),
         ...(stress ? { stress } : {}),
+        ...(level ? { level } : {}),
+        ...(usageNote ? { usageNote } : {}),
+        ...(collocations.length > 0 ? { collocations } : {}),
       });
     }
   }
@@ -168,20 +212,23 @@ function parseNotesResponse(raw: string): LearningNotesPayload {
         continue;
       }
 
-      const sentence =
-        typeof item.sentence === "string" ? item.sentence.trim() : "";
-      const translation =
-        typeof item.translation === "string" ? item.translation.trim() : "";
+      const sentence = readOptionalString(item.sentence);
+      const translation = readOptionalString(item.translation);
       if (!sentence || !translation) {
         continue;
       }
 
-      const context =
-        typeof item.context === "string" ? item.context.trim() : "";
+      const context = readOptionalString(item.context);
+      const pattern = readOptionalString(item.pattern);
+      const note = readOptionalString(item.note);
 
-      examples.push(
-        context ? { sentence, translation, context } : { sentence, translation },
-      );
+      examples.push({
+        sentence,
+        translation,
+        ...(context ? { context } : {}),
+        ...(pattern ? { pattern } : {}),
+        ...(note ? { note } : {}),
+      });
     }
   }
 

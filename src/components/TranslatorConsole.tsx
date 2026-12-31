@@ -2055,6 +2055,14 @@ export function TranslatorConsole({
         .map((item) => ({
           phrase: (item.phrase as string).trim(),
           note: (item.note as string).trim(),
+          tag:
+            typeof item.tag === "string" && item.tag.trim()
+              ? item.tag.trim()
+              : undefined,
+          thaiTip:
+            typeof item.thaiTip === "string" && item.thaiTip.trim()
+              ? item.thaiTip.trim()
+              : undefined,
           alternative:
             typeof item.alternative === "string" && item.alternative.trim()
               ? item.alternative.trim()
@@ -2071,19 +2079,36 @@ export function TranslatorConsole({
           (item) =>
             typeof item.term === "string" && typeof item.meaning === "string",
         )
-        .map((item) => ({
-          term: (item.term as string).trim(),
-          pos: typeof item.pos === "string" ? item.pos.trim() : "",
-          meaning: (item.meaning as string).trim(),
-          ipa:
-            typeof item.ipa === "string" && item.ipa.trim()
-              ? item.ipa.trim()
-              : undefined,
-          stress:
-            typeof item.stress === "string" && item.stress.trim()
-              ? item.stress.trim()
-              : undefined,
-        }))
+        .map((item) => {
+          const collocations = Array.isArray(item.collocations)
+            ? item.collocations
+                .filter((entry): entry is string => typeof entry === "string")
+                .map((entry) => entry.trim())
+                .filter(Boolean)
+            : [];
+          return {
+            term: (item.term as string).trim(),
+            pos: typeof item.pos === "string" ? item.pos.trim() : "",
+            meaning: (item.meaning as string).trim(),
+            ipa:
+              typeof item.ipa === "string" && item.ipa.trim()
+                ? item.ipa.trim()
+                : undefined,
+            stress:
+              typeof item.stress === "string" && item.stress.trim()
+                ? item.stress.trim()
+                : undefined,
+            level:
+              typeof item.level === "string" && item.level.trim()
+                ? item.level.trim()
+                : undefined,
+            usageNote:
+              typeof item.usageNote === "string" && item.usageNote.trim()
+                ? item.usageNote.trim()
+                : undefined,
+            collocations: collocations.length > 0 ? collocations : undefined,
+          };
+        })
         .filter((item) => item.term && item.meaning);
 
       const validExamples: ExampleSentence[] = rawExamples
@@ -2102,6 +2127,14 @@ export function TranslatorConsole({
           context:
             typeof item.context === "string" && item.context.trim()
               ? item.context.trim()
+              : undefined,
+          pattern:
+            typeof item.pattern === "string" && item.pattern.trim()
+              ? item.pattern.trim()
+              : undefined,
+          note:
+            typeof item.note === "string" && item.note.trim()
+              ? item.note.trim()
               : undefined,
         }))
         .filter((item) => item.sentence && item.translation);
@@ -2542,7 +2575,8 @@ export function TranslatorConsole({
 
         {/* Workspace + optional inline history rail */}
         <div className="flex min-h-[420px] flex-1 flex-col lg:flex-row">
-          <main className="grid min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <main className="grid min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
             {/* Source pane */}
             <section
               aria-label="Source text pane"
@@ -3090,29 +3124,6 @@ export function TranslatorConsole({
                 onDismiss={dismissPracticePanel}
                 onSpeak={handleSpeak}
               />
-              {showNotesShelf && (
-                <PhrasingNotesDrawer
-                  data={notesData}
-                  loading={notesLoading}
-                  error={notesError}
-                  open={notesOpen}
-                  disabled={notesDisabled}
-                  task={task}
-                  targetLang={targetLang}
-                  learningLang={task === "translate" ? "en" : language}
-                  ttsAvailable={ttsAvailable}
-                  speakingKey={speakingKey}
-                  practiceKey={practiceRecording ? practiceKey : null}
-                  practiceDisabled={practiceDisabled}
-                  onPractice={(key, exampleText) =>
-                    void handlePractice(key, exampleText)
-                  }
-                  onSpeak={handleSpeak}
-                  onRequest={() => void handleRequestNotes()}
-                  onUseAlternative={handleUseAlternative}
-                />
-              )}
-
               <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] px-4 text-xs text-[var(--ink-secondary)] lg:px-5">
                 {showNotesShelf ? (
                   <>
@@ -3142,7 +3153,32 @@ export function TranslatorConsole({
                 ) : null}
               </div>
             </section>
-          </main>
+            </main>
+
+            {showNotesShelf && (
+              <PhrasingNotesDrawer
+                data={notesData}
+                loading={notesLoading}
+                error={notesError}
+                open={notesOpen}
+                disabled={notesDisabled}
+                task={task}
+                targetLang={targetLang}
+                learningLang={task === "translate" ? "en" : language}
+                ttsAvailable={ttsAvailable}
+                speakingKey={speakingKey}
+                practiceKey={practiceRecording ? practiceKey : null}
+                practiceDisabled={practiceDisabled}
+                onPractice={(key, exampleText) =>
+                  void handlePractice(key, exampleText)
+                }
+                onSpeak={handleSpeak}
+                onRequest={() => void handleRequestNotes()}
+                onClose={() => setNotesOpen(false)}
+                onUseAlternative={handleUseAlternative}
+              />
+            )}
+          </div>
 
           {historyOpen && (
             <HistoryRail

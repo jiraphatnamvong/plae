@@ -26,7 +26,7 @@ Generic machine translators flatten Thai and English tone into stiff, literal ph
 - **Real-time Voice + AI Male Listen (TTS):** Speak Thai, English, or mixed Thai–English code-switching with live word-by-word preview (`SpeechRecognition`) followed by Gemini audio polish on stop (`POST /api/transcribe`), and read source, output, vocab, or examples aloud with Gemini male TTS (`POST /api/speak`, `Charon` voice on `gemini-3.8-flash-lite-tts`), client-side replay caching, live `1× / 0.75×` playback speed, and automatic browser `speechSynthesis` fallback for long text (> 500 chars) or offline use.
 - **Pronunciation Coach (Shadowing):** Click **Practice** on any English output or English native example (up to 15 seconds) to record yourself speaking; Gemini multimodal audio (`POST /api/pronunciation`) transcribes what it actually heard and gives a verdict (`Clear`, `Minor tweaks`, or `Try again`) plus concrete tips tailored for Thai speakers (final consonant clusters, `th`, `r/l`, vowel length, word stress) with per-word **Listen** playback.
 - **Streaming & instant cancellation:** NDJSON `ReadableStream` responses with `AbortController` cancellation whenever you edit, switch modes, or click **Stop**.
-- **On-demand Learning notes:** One click loads a tabbed inline drawer (`POST /api/notes`) with **Phrasing / Changes** (with one-click alternatives), **Vocabulary** (with parts of speech, translations, English IPA + plain syllable stress, and Listen playback), and **Native Examples** (real sentences native speakers actually use, with usage context, Listen, and English Practice shadowing).
+- **On-demand Learning notes (Study Sheet):** One click opens a full-width hairline-ruled Study Sheet below both panes (`POST /api/notes`) with **Phrasing / Changes** (category tags, deeper explanations, Thai learner tips, and full-sentence `Alt:` replacements), **Vocabulary** (2-column desktop hairline grid with parts of speech, CEFR levels, IPA + syllable stress, Thai meanings, usage notes, collocation pairs, and Listen playback), and **Native Examples** (authentic sentences with context, reusable sentence patterns, usage notes, Listen, and English Practice shadowing).
 - **Local history & resilience:** Client-side `localStorage` history rail, automatic Thai/English script detection, `Ctrl+Enter` shortcut, offline notice, and per-IP sliding-window rate limiting (`HTTP 429` + live retry countdown).
 
 ## Architecture
@@ -129,7 +129,7 @@ src/
   components/
     TranslatorConsole.tsx       Two-pane console, Translate/Grammar, Image, Voice & Practice UI
     PronunciationPanel.tsx      Inline shadowing feedback panel (verdict, heard, tips)
-    PhrasingNotesShelf.tsx      On-demand learning notes drawer (Phrasing, Vocab + IPA, Examples)
+    PhrasingNotesShelf.tsx      Full-width Learning Notes Study Sheet (Phrasing, 2-col Vocab, Examples)
     HistoryRail.tsx             localStorage history rail
     Icons.tsx                   Custom 16×16 stroke SVG icons
   lib/
