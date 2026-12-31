@@ -102,7 +102,7 @@ export function HistoryRail({
             aria-label="Close history"
             title="Close history"
             onClick={onClose}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] sm:h-7 sm:w-7"
           >
             <ClearIcon className="h-3.5 w-3.5" />
           </button>

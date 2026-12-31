@@ -104,7 +104,7 @@ export function PronunciationPanel({
             <button
               type="button"
               onClick={() => onStopRecording(false)}
-              className="inline-flex items-center gap-1 rounded-[3px] border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)]"
+              className="inline-flex min-h-9 items-center gap-1 rounded-[3px] border border-[var(--danger-border)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--danger)] transition-colors hover:bg-[var(--danger-bg)] sm:min-h-0"
             >
               <StopIcon className="h-3.5 w-3.5" />
               <span>Stop &amp; check</span>
@@ -112,7 +112,7 @@ export function PronunciationPanel({
             <button
               type="button"
               onClick={() => onStopRecording(true)}
-              className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)]"
+              className="inline-flex min-h-9 items-center rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-frame)] hover:text-[var(--ink-primary)] sm:min-h-0"
             >
               Cancel
             </button>
@@ -175,7 +175,7 @@ export function PronunciationPanel({
             aria-label="Dismiss pronunciation error"
             title="Dismiss"
             onClick={onDismiss}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] text-[var(--danger)] transition-colors hover:bg-[var(--bg-surface)]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] text-[var(--danger)] transition-colors hover:bg-[var(--bg-surface)] sm:h-6 sm:w-6"
           >
             <ClearIcon className="h-3.5 w-3.5" />
           </button>
@@ -195,7 +195,7 @@ export function PronunciationPanel({
     <div
       role="region"
       aria-label="Pronunciation feedback"
-      className="max-h-[280px] overflow-auto border-t border-[var(--hairline)] bg-[var(--bg-frame)]/50 px-4 py-3 lg:px-5"
+      className="overflow-auto border-t border-[var(--hairline)] bg-[var(--bg-frame)]/50 px-4 py-3 lg:max-h-[280px] lg:px-5"
     >
       <div className="flex items-center justify-between gap-2">
         <div
@@ -210,7 +210,7 @@ export function PronunciationPanel({
             disabled={disabled}
             title="Record again"
             onClick={onRetry}
-            className="inline-flex items-center gap-1 rounded-[3px] border border-transparent bg-transparent px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+            className="inline-flex min-h-9 items-center gap-1 rounded-[3px] border border-transparent bg-transparent px-2 py-1 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)] sm:min-h-0"
           >
             <MicIcon className="h-3.5 w-3.5" />
             <span>Retry</span>
@@ -220,7 +220,7 @@ export function PronunciationPanel({
             aria-label="Dismiss pronunciation feedback"
             title="Dismiss"
             onClick={onDismiss}
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] sm:h-6 sm:w-6"
           >
             <ClearIcon className="h-3.5 w-3.5" />
           </button>
@@ -269,7 +269,7 @@ export function PronunciationPanel({
                           : `Listen to ${tip.word}`
                       }
                       onClick={() => onSpeak(speakKey, tip.word, "en")}
-                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border transition-colors sm:h-6 sm:w-6 ${
                         isThisSpeaking
                           ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
                           : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"

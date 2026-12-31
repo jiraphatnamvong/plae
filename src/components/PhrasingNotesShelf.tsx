@@ -239,7 +239,7 @@ export function PhrasingNotesDrawer({
             aria-label="Close learning notes"
             title="Close learning notes"
             onClick={onClose}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] sm:h-7 sm:w-7"
           >
             <ClearIcon className="h-3.5 w-3.5" />
           </button>
@@ -303,7 +303,7 @@ export function PhrasingNotesDrawer({
                           type="button"
                           aria-label={`Apply alternative: ${alternative}`}
                           onClick={() => onUseAlternative(alternative)}
-                          className="shrink-0 rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)]"
+                          className="inline-flex min-h-9 shrink-0 items-center rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-frame)] px-3 text-[11px] font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-tint-border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] sm:min-h-0 sm:px-2 sm:py-0.5"
                         >
                           Apply
                         </button>
@@ -385,7 +385,7 @@ export function PhrasingNotesDrawer({
                               : `Listen to ${item.term}`
                           }
                           onClick={() => onSpeak(speakKey, item.term, studyLang)}
-                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+                          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border transition-colors sm:h-6 sm:w-6 ${
                             isThisSpeaking
                               ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
                               : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"
@@ -483,9 +483,9 @@ export function PhrasingNotesDrawer({
                       >
                         {item.sentence}
                       </p>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-2 sm:gap-1.5">
                         {context && (
-                          <span className="rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-muted)]">
+                          <span className="hidden rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-muted)] sm:inline">
                             {context}
                           </span>
                         )}
@@ -506,7 +506,7 @@ export function PhrasingNotesDrawer({
                             onClick={() =>
                               onSpeak(speakKey, item.sentence, studyLang)
                             }
-                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border transition-colors sm:h-6 sm:w-6 ${
                               isThisSpeaking
                                 ? "border-[var(--accent-tint-border)] bg-[var(--accent-tint)] text-[var(--accent)]"
                                 : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)]"
@@ -537,7 +537,7 @@ export function PhrasingNotesDrawer({
                             onClick={() =>
                               onPractice(practiceRowKey, item.sentence)
                             }
-                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
+                            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border transition-colors sm:h-6 sm:w-6 ${
                               isThisPracticing
                                 ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]"
                                 : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
@@ -552,6 +552,13 @@ export function PhrasingNotesDrawer({
                         )}
                       </div>
                     </div>
+                    {context && (
+                      <div className="mt-1 sm:hidden">
+                        <span className="inline-block rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ink-muted)]">
+                          {context}
+                        </span>
+                      </div>
+                    )}
                     <p
                       lang={explanationLang}
                       className="mt-1 max-w-[74ch] text-xs leading-[1.7] text-[var(--ink-secondary)]"
@@ -567,7 +574,7 @@ export function PhrasingNotesDrawer({
                             </span>
                             <span
                               lang={studyLang}
-                              className={`rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--ink-primary)] ${
+                              className={`max-w-full break-words whitespace-normal rounded-[3px] border border-[var(--hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--ink-primary)] ${
                                 studyLang === "en" &&
                                 !/[\u0E00-\u0E7F]/.test(pattern)
                                   ? "font-mono"
@@ -637,7 +644,7 @@ export function PhrasingNotesBarControl({
         type="button"
         disabled={disabled}
         onClick={onRequest}
-        className="inline-flex h-7 items-center gap-1.5 rounded-[3px] px-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)]"
+        className="inline-flex h-9 items-center gap-1.5 rounded-[3px] px-2 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--accent-tint)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:text-[var(--ink-muted)] disabled:hover:bg-transparent disabled:hover:text-[var(--ink-muted)] sm:h-7 sm:px-1.5"
       >
         <SparkleIcon className="h-3.5 w-3.5 shrink-0" />
         <span className="whitespace-nowrap">Learning notes</span>
@@ -653,7 +660,7 @@ export function PhrasingNotesBarControl({
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[3px] px-1.5 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-rail)]/70"
+      className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-[3px] px-2 text-xs font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-rail)]/70 sm:h-7 sm:px-1.5"
     >
       <SparkleIcon className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
       <span className="truncate">Learning notes</span>
