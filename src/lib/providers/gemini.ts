@@ -16,6 +16,13 @@ import {
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const PLACEHOLDER_API_KEY = "your_google_ai_studio_api_key_here";
+const SHORT_INPUT_THINKING_CHARS = 60;
+
+function pickThinkingLevel(text: string): ThinkingLevel {
+  return text.trim().length <= SHORT_INPUT_THINKING_CHARS
+    ? ThinkingLevel.LOW
+    : ThinkingLevel.MINIMAL;
+}
 
 export class GeminiProvider implements TranslatorProvider {
   readonly name = "gemini" as const;
@@ -53,6 +60,7 @@ export class GeminiProvider implements TranslatorProvider {
   private async runGenerate(
     payload: PromptPayload,
     emptyErrorMessage: string,
+    thinkingLevel: ThinkingLevel,
     signal?: AbortSignal,
   ): Promise<{ text: string; model: string }> {
     if (!this.isConfigured()) {
@@ -72,7 +80,7 @@ export class GeminiProvider implements TranslatorProvider {
       config: {
         systemInstruction,
         thinkingConfig: {
-          thinkingLevel: ThinkingLevel.MINIMAL,
+          thinkingLevel,
         },
         ...(signal ? { abortSignal: signal } : {}),
       },
@@ -89,6 +97,7 @@ export class GeminiProvider implements TranslatorProvider {
   private async *runStream(
     payload: PromptPayload,
     emptyErrorMessage: string,
+    thinkingLevel: ThinkingLevel,
     signal?: AbortSignal,
   ): AsyncGenerator<TranslateStreamChunk, void, void> {
     if (!this.isConfigured()) {
@@ -108,7 +117,7 @@ export class GeminiProvider implements TranslatorProvider {
       config: {
         systemInstruction,
         thinkingConfig: {
-          thinkingLevel: ThinkingLevel.MINIMAL,
+          thinkingLevel,
         },
         ...(signal ? { abortSignal: signal } : {}),
       },
@@ -150,6 +159,7 @@ export class GeminiProvider implements TranslatorProvider {
     const { text, model } = await this.runGenerate(
       buildTranslationPrompt(req),
       "Gemini returned an empty translation.",
+      pickThinkingLevel(req.text),
       signal,
     );
     return {
@@ -166,6 +176,7 @@ export class GeminiProvider implements TranslatorProvider {
     yield* this.runStream(
       buildTranslationPrompt(req),
       "Gemini returned an empty translation.",
+      pickThinkingLevel(req.text),
       signal,
     );
   }
@@ -177,6 +188,7 @@ export class GeminiProvider implements TranslatorProvider {
     const { text, model } = await this.runGenerate(
       buildGrammarPrompt(req),
       "Gemini returned an empty grammar correction.",
+      pickThinkingLevel(req.text),
       signal,
     );
     return {
@@ -193,6 +205,7 @@ export class GeminiProvider implements TranslatorProvider {
     yield* this.runStream(
       buildGrammarPrompt(req),
       "Gemini returned an empty grammar correction.",
+      pickThinkingLevel(req.text),
       signal,
     );
   }
